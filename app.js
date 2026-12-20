@@ -311,7 +311,8 @@ function pageSettings() {
   <div class="card"><h3>🔒 App lock</h3><p class="note">${secure ? '' : 'PIN lock needs a secure (https) connection. '}A PIN stops other people opening the app on your phone. Your phone screen lock is still your main protection.</p>
     ${S.pinHash ? `<div class="btns"><button class="btn sec" data-act="pinset">Change PIN</button><button class="btn red" data-act="pinoff">Remove PIN</button></div>` : `<div class="btns one"><button class="btn" data-act="pinset"${secure ? '' : ' disabled'}>Set a PIN</button></div>`}</div>
   <div class="card"><h3>💾 Monthly backup</h3><p class="note">Once a month, save a file named <b>${esc(monthlyName(monthlyTarget() || today().slice(0, 7)))}</b> (and a matching <b>_photos</b> file) and add them to the laptop dashboard. ${S.lastMonthly ? 'Last saved: <b>' + esc(monthLabel(S.lastMonthly)) + '</b>.' : 'Not saved yet.'}</p>
-    <div class="btns one"><button class="btn" data-act="monthly">Save monthly backup</button></div></div>
+    <div class="btns"><button class="btn" data-act="monthly">Save monthly backup</button><button class="btn sec" data-act="remmonth">📅 Remind me monthly</button></div>
+    ${S.remDay ? `<p class="note">Reminder file made for the <b>${esc(S.remDay)}${ordinal(S.remDay)}</b> of every month at <b>${esc(S.remTime || '20:00')}</b>. Open the downloaded file once so your calendar adds it.</p>` : ''}</div>
   <div class="card"><h3>💾 Backup</h3><p class="note">Your data exists only on this phone. If you clear browser data or lose the phone it is gone, so back up often.</p>
     <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn sec" data-act="import">Restore backup</button></div><input type="file" id="impFile" class="hide" accept=".json,application/json">
     <div class="btns one"><button class="btn sec" data-act="persist">Ask phone to keep my data safe</button></div></div>
@@ -559,6 +560,7 @@ acts.monthlyshare = async () => {
     markMonthly(k); closeSheet(); render(true); toast(shared ? files.length + ' file' + (files.length > 1 ? 's' : '') + ' sent' : 'Saved to your downloads');
   } catch (e) { if (e && e.name === 'AbortError') return; toast('Could not open Share. Use Save to phone.'); }
 };
+acts.remmonth = () => openSheet(`<h2>Monthly backup reminder</h2><p class="mut">This makes a calendar reminder that repeats every month. Your phone's calendar then reminds you, even when the app is closed. It contains no customer data.</p><form data-form="remmonth"><div class="grid2"><div><label>Day of the month (1 to 28)</label><input name="day" type="number" min="1" max="28" step="1" value="${esc(DB.settings.remDay || 25)}" required></div><div><label>Time</label><input name="time" type="time" value="${esc(DB.settings.remTime || '20:00')}" required></div></div><div class="btns"><button class="btn" type="submit">Make reminder</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`);
 acts.calone = d => { const o = DB.orders.find(x => x.id === d.id); if (o) { download('cc-order-' + o.delivery + '.ics', makeIcs([o])); toast('Open the downloaded file to add it to your calendar'); } };
 acts.calall = () => { const r = reminders(), l = [...r.overdue, ...r.today, ...r.tomorrow]; if (l.length) { download('cc-upcoming-orders.ics', makeIcs(l)); toast('Open the downloaded file to add them to your calendar'); } };
 acts.outmsg = d => { (DB.settings.out = DB.settings.out || {})[d.id] = today(); save(); toast('Marked as messaged. Attach the flyer in WhatsApp.'); };
@@ -577,6 +579,10 @@ forms.monthly = async d => {
   const k = ui.monthKey;
   try { const files = await monthlyFiles(k, d.pw, !!d.ph); for (const f of files) { download(f.name, f.blob); await new Promise(r => setTimeout(r, 500)); } markMonthly(k); closeSheet(); render(true); toast(files.length + ' file' + (files.length > 1 ? 's' : '') + ' saved to your downloads'); }
   catch (e) { toast('Could not save the file'); }
+};
+forms.remmonth = d => {
+  const day = Math.min(28, Math.max(1, Math.round(num(d.day)) || 25)), time = /^\d{2}:\d{2}$/.test(d.time || '') ? d.time : '20:00';
+  DB.settings.remDay = day; DB.settings.remTime = time; save(); download('creamycheers-monthly-backup-reminder.ics', monthlyIcs(day, time)); closeSheet(); render(true); toast('Open the downloaded file to add the reminder to your calendar');
 };
 forms.review = d => { const o = DB.orders.find(x => x.id === $('form[data-form=review]').dataset.id); if (!o) return; o.review = { stars: Math.min(5, Math.max(1, Math.round(num(d.stars)) || 5)), text: (d.text || '').trim(), imp: (d.imp || '').trim(), pub: !!d.pub, date: (o.review && o.review.date) || today() }; save(); closeSheet(); render(true); toast('Review saved'); };
 acts.delphoto = d => confirmSheet('Remove this photo? This cannot be undone.', 'delphoto2', d.id);
@@ -638,6 +644,15 @@ function makeIcs(orders) {
       'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:Cake delivery tomorrow', 'END:VALARM', 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Cake delivery in 2 hours', 'END:VALARM', 'END:VEVENT');
   });
   L.push('END:VCALENDAR'); return new Blob([L.join('\r\n')], { type: 'text/calendar' });
+}
+const ordinal = n => { n = +n; return n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'); };
+function monthlyIcs(day, time) {
+  const t = new Date(), [hh, mm] = time.split(':').map(Number), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  let first = new Date(t.getFullYear(), t.getMonth(), day, hh, mm); if (first <= t) first = new Date(t.getFullYear(), t.getMonth() + 1, day, hh, mm);
+  const title = 'Save CreamyCheers monthly backup';
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CreamyCheers//Baker//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', 'UID:cc-monthly-backup@creamycheers', 'DTSTAMP:' + stamp, 'DTSTART:' + icsT(first), 'DTEND:' + icsT(new Date(first.getTime() + 15 * 60000)), 'RRULE:FREQ=MONTHLY;BYMONTHDAY=' + day, 'SUMMARY:' + icsEsc(title),
+    'DESCRIPTION:' + icsEsc('Open CreamyCheers, tap Save file on the Monthly backup card, then Send to laptop. On the laptop, open the dashboard and add both files.'), 'BEGIN:VALARM', 'TRIGGER:PT0S', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  return new Blob([L.join('\r\n')], { type: 'text/calendar' });
 }
 const nextOccasion = ds => { const [, m, d] = ds.split('-').map(Number), now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()); let n = new Date(now.getFullYear(), m - 1, d); if (n < t0) n = new Date(now.getFullYear() + 1, m - 1, d); return Math.round((n - t0) / 864e5); };
 function suggestions() {
