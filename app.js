@@ -33,6 +33,7 @@ function load() {
   const d = defaults(); seed(d); return d;
 }
 let DB = load();
+const noKey = () => ({ ...DB, settings: { ...DB.settings, sign: undefined } });
 function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Storage is full. Export a backup and remove old photos.'); } }
 
 function seed(d) {
@@ -154,6 +155,7 @@ function pageOrder(id) {
     ${o.address ? `<dt>Address</dt><dd>${esc(o.address)}</dd>` : ''}${o.details ? `<dt>Details</dt><dd>${esc(o.details)}</dd>` : ''}${o.msg ? `<dt>Cake message</dt><dd>${esc(o.msg)}</dd>` : ''}${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}<dt>Booked</dt><dd>${fdate(o.date)}</dd></dl>
     <div class="btns">${c.phone ? `<a class="btn sec" href="tel:${esc(c.phone)}">📞 Call</a><a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(waNum(c.phone))}?text=${encodeURIComponent(msg)}">💬 WhatsApp</a>` : ''}</div>
     <div class="note">WhatsApp opens on your tap; nothing is sent automatically.</div></div>
+  ${orderLinkCard(o)}
   <div class="card"><h3>Status</h3><div class="chips">${STATUS.map(s => `<button class="chip ${o.status === s ? 'on' : ''}" data-act="setstatus" data-id="${esc(o.id)}" data-k="${s}">${s}</button>`).join('')}</div>
     ${['delivered', 'cancelled'].includes(o.status) ? '' : `<div class="btns one"><button class="btn sec" data-act="calone" data-id="${esc(o.id)}">📅 Remind me in my calendar</button></div><div class="note">Alarms: 1 day before and 2 hours before. Only the customer name, cake and time go into the event. Your calendar app may sync it to your Google account.</div>`}</div>
   <div class="card"><div class="row"><h3>Payments</h3><b>${inr(o.price)}</b></div>
@@ -196,7 +198,7 @@ function pageMoney() {
 
 function pageTools() {
   const tile = (go, ic, l) => `<div class="tile" data-go="${go}"><span>${ic}</span>${l}</div>`;
-  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('settings', '🔒', 'Settings & security')}</div>` };
+  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('orderlink', '💬', 'Customer order link')}${tile('settings', '🔒', 'Settings & security')}</div>` };
 }
 
 function pageCustomers() {
@@ -326,7 +328,7 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { home: pageHome, orders: pageOrders, order: pageOrder, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings };
+const routes = { orderlink: pageOrderLink, home: pageHome, orders: pageOrders, order: pageOrder, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings };
 const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
 const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', money: 'money' }[r] || 'tools');
 
@@ -407,7 +409,7 @@ const forms = {
     let c = (phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === name.toLowerCase());
     if (!c) { c = { id: uid(), name, phone, address: d.address.trim() }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
     const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim() };
-    if (id) Object.assign(DB.orders.find(o => o.id === id), base);
+    if (id) { const eo = DB.orders.find(o => o.id === id); Object.assign(eo, base); if (eo.lock) eo.lock = false; }
     else { const o = { id: uid(), status: 'new', pay: [], ...base }; if (num(d.advance) > 0) o.pay.push({ id: uid(), date: today(), amt: num(d.advance), method: d.method }); DB.orders.push(o); }
     save(); closeSheet(); render(true); toast('Order saved');
   },
@@ -430,7 +432,7 @@ const forms = {
   shop: d => { const S = DB.settings; S.shop = d.shop.trim() || 'CreamyCheers'; S.owner = d.owner.trim(); S.phone = d.phone.trim(); S.address = d.address.trim(); S.upi = d.upi.trim(); S.fssai = d.fssai.trim(); S.gst = Math.min(28, Math.max(0, num(d.gst))); save(); toast('Saved'); },
   yt: d => { if (d.yt.trim()) { DB.settings.yt = d.yt.trim(); save(); render(true); toast('Key saved on this phone'); } },
   pin: async d => { if (d.p1 !== d.p2 || !/^\d{4,6}$/.test(d.p1)) return toast('PINs must match (4–6 digits)'); const h = await hashPin(d.p1); DB.settings.pinHash = h.hash; DB.settings.pinSalt = h.salt; save(); closeSheet(); render(true); toast('PIN set'); },
-  export: async d => { const payload = JSON.stringify({ app: 'cc-baker', v: 1, at: new Date().toISOString(), data: DB, photos: await allPhotos() }); let blob, name = `cc-baker-backup-${today()}`; if (d.pw) { blob = new Blob([JSON.stringify(await encrypt(payload, d.pw))], { type: 'application/json' }); name += '-encrypted'; } else blob = new Blob([payload], { type: 'application/json' }); download(name + '.json', blob); closeSheet(); toast('Backup saved to your downloads'); },
+  export: async d => { const payload = JSON.stringify({ app: 'cc-baker', v: 1, at: new Date().toISOString(), data: noKey(), photos: await allPhotos() }); let blob, name = `cc-baker-backup-${today()}`; if (d.pw) { blob = new Blob([JSON.stringify(await encrypt(payload, d.pw))], { type: 'application/json' }); name += '-encrypted'; } else blob = new Blob([payload], { type: 'application/json' }); download(name + '.json', blob); closeSheet(); toast('Backup saved to your downloads'); },
   restore: async d => { try { const j = ui.pendingImport; const txt = j.enc ? await decrypt(j, d.pw || '') : JSON.stringify(j); const obj = JSON.parse(txt); if (obj.kind === 'photos') await restorePhotos(obj); else await applyImport(obj); } catch (e) { toast('Wrong password or damaged file'); } },
   unlock: async d => { const S = DB.settings, until = +localStorage.getItem('cc_until') || 0; if (Date.now() < until) return $('#lockmsg').textContent = 'Too many tries. Wait ' + Math.ceil((until - Date.now()) / 1000) + 's'; const h = await hashPin(d.pin, S.pinSalt); if (h.hash === S.pinHash) { localStorage.removeItem('cc_fail'); $('#lock').classList.add('hide'); $('#lock').innerHTML = ''; } else { const n = (+localStorage.getItem('cc_fail') || 0) + 1; localStorage.setItem('cc_fail', n); if (n >= 5) localStorage.setItem('cc_until', Date.now() + 30000 * (n - 4)); $('#lockmsg').textContent = 'Wrong PIN'; } }
 };
@@ -465,7 +467,7 @@ function monthlyCard() {
 }
 const photosName = k => monthlyName(k).replace('.json', '_photos.json');
 const sealed = async (obj, pw, extra) => new Blob([pw ? JSON.stringify({ ...(await encrypt(JSON.stringify(obj), pw)), ...extra }) : JSON.stringify(obj)], { type: 'application/json' });
-const monthlyBlob = (k, pw) => sealed({ app: 'cc-baker', v: 1, at: new Date().toISOString(), month: k, data: DB }, pw, { month: k });
+const monthlyBlob = (k, pw) => sealed({ app: 'cc-baker', v: 1, at: new Date().toISOString(), month: k, data: noKey() }, pw, { month: k });
 const photosBlob = (k, pw, photos) => sealed({ app: 'cc-baker', v: 1, kind: 'photos', at: new Date().toISOString(), month: k, photos }, pw, { month: k, kind: 'photos' });
 async function monthlyFiles(k, pw, withPhotos) {
   const files = [{ name: monthlyName(k), blob: await monthlyBlob(k, pw) }];
@@ -481,7 +483,7 @@ async function applyImport(obj) {
   const d = obj && obj.data;
   if (!d || d.v !== 1 || !['customers', 'orders', 'expenses', 'invoices', 'notes', 'trends'].every(k => Array.isArray(d[k]))) throw new Error('bad');
   for (const [pid, u] of Object.entries(obj.photos || {})) if (typeof u === 'string' && u.startsWith('data:image/')) await pput(pid, dataBlob(u));
-  DB = { ...defaults(), ...d, settings: { ...defaults().settings, ...d.settings } }; save(); closeSheet(); render(); toast('Backup restored');
+  const keep = DB.settings.sign; DB = { ...defaults(), ...d, settings: { ...defaults().settings, ...d.settings } }; if (keep) DB.settings.sign = keep; save(); closeSheet(); render(); toast('Backup restored');
 }
 
 /* ---------- tools: YouTube, photos, video ---------- */
@@ -594,6 +596,97 @@ forms.ref = async (d, f) => {
   if (!d.photo || !d.photo.size) return toast('Choose a photo first');
   if ((o.refs || []).length >= 6) return toast('Up to 6 customer photos per order');
   try { const b = await shrink(d.photo, 1000, 0.8), id = uid(); await pput(id, b); (o.refs = o.refs || []).push({ id, ins: (d.ins || '').trim() }); save(); closeSheet(); render(true); toast('Photo saved'); } catch (e) { toast('Could not save that photo'); }
+};
+
+
+/* ---------- customer order link: the customer fills a web form, WhatsApp carries it, the baker's signature locks it ---------- */
+const b64u = o => btoa(String.fromCharCode(...(o instanceof ArrayBuffer ? new Uint8Array(o) : new TextEncoder().encode(JSON.stringify(o))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+const orderBase = () => new URL('order.html', location.href).href.split('#')[0];
+const newRef = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(4)); return 'CC-' + [...r].map(x => a[x % a.length]).join(''); };
+const DEF_MENU = { fl: 'Chocolate Truffle, 700\nBlack Forest, 650\nRed Velvet, 750\nButterscotch, 650\nPineapple, 600\nFresh Fruit, 800', wt: '0.5, 1, 1.5, 2, 3', sh: 'Round, Heart, Square', lead: 2 };
+const menuOf = () => ({ ...DEF_MENU, ...(DB.settings.menu || {}) });
+function menuCfg(pub) {
+  const m = menuOf(), list = (t, n) => String(t).split(/[\n,]+/).map(x => x.trim()).filter(Boolean).slice(0, n);
+  const fl = String(m.fl).split('\n').map(l => { const i = l.lastIndexOf(','), nm = i < 0 ? l.trim() : l.slice(0, i).trim(); return nm ? { n: clip(nm, 40), p: Math.max(0, Math.round(num(i < 0 ? 0 : l.slice(i + 1)))) } : null; }).filter(Boolean).slice(0, 30);
+  return { v: 1, shop: clip(DB.settings.shop, 60) || 'CreamyCheers', wa: waNum(DB.settings.phone), pub: { x: pub.x, y: pub.y }, fl, wt: list(m.wt, 12).map(num).filter(x => x > 0 && x <= 50), sh: list(m.sh, 12).map(x => clip(x, 24)), lead: Math.max(0, Math.min(30, Math.round(num(m.lead)))) };
+}
+async function ensureKey() {
+  const S = DB.settings; if (S.sign && S.sign.d) return S.sign;
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), j = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  S.sign = { d: j.d, x: j.x, y: j.y }; save(); return S.sign;
+}
+const canon = o => JSON.stringify([o.ref, o.rev, o.nm, o.ph, o.fl, o.wt, o.sh, o.ms, o.dt, o.tm, o.ad, o.nt, o.pr, 'final']);
+async function signOrder(p) {
+  const j = DB.settings.sign, key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: j.x, y: j.y, d: j.d, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(canon(p))));
+}
+function orderPayload(o, st) {
+  const c = cust(o.custId);
+  return { v: 1, ref: o.ref, st, rev: o.rev, nm: clip(c.name, 60), ph: clip(c.phone, 15), fl: clip(o.cake, 40), wt: num(o.weight) > 0 ? num(o.weight) : 1, sh: clip(o.shape, 24), ms: clip(o.msg, 60), dt: clip(o.delivery, 10), tm: clip(o.time, 5), ad: clip(o.address, 160), nt: clip(o.notes, 200), pr: Math.max(0, Math.round(num(o.price))) };
+}
+function orderLinkCard(o) {
+  const st = !o.ref ? 'Not sent to the customer yet' : `Order ${esc(o.ref)} · version ${o.rev || 0} · ${o.lock ? '🔒 Final, locked for the customer' : 'Draft, you and the customer can both change it'}`;
+  return `<div class="card"><h3>💬 Customer order link</h3><div class="note">${st}</div><div class="btns">${o.lock
+    ? `<button class="btn sec" data-act="olsend" data-id="${esc(o.id)}" data-k="final">Send confirmation again</button><button class="btn sec" data-act="olreopen" data-id="${esc(o.id)}">Reopen for changes</button>`
+    : `<button class="btn sec" data-act="olsend" data-id="${esc(o.id)}" data-k="draft">Send to customer to check</button><button class="btn" data-act="olsend" data-id="${esc(o.id)}" data-k="final">Finalize and send</button>`}</div></div>`;
+}
+function pageOrderLink() {
+  const m = menuOf(), S = DB.settings;
+  const html = `<div class="card"><h3>Your cake menu</h3><p class="note">Customers get a link to a form with this menu. They fill it in and send it to you on WhatsApp. Nothing is stored on any server.</p>
+    <form data-form="menu"><label>Flavours (one per line: name, price per kg)</label><textarea name="fl" rows="7" maxlength="1500">${esc(m.fl)}</textarea>
+    <div class="grid2"><div><label>Weights in kg (commas)</label><input name="wt" maxlength="80" value="${esc(m.wt)}"></div><div><label>Shapes (commas)</label><input name="sh" maxlength="120" value="${esc(m.sh)}"></div></div>
+    <label>Days of notice you need</label><input type="number" name="lead" min="0" max="30" step="1" value="${esc(m.lead)}">
+    ${S.phone ? '' : '<div class="note warn">Add your shop phone in Settings first. Customers send their order to that WhatsApp number.</div>'}
+    <div class="btns"><button class="btn" type="submit">Save menu</button><button class="btn sec" type="button" data-act="olink">Get customer link</button></div></form></div>
+  <div class="card"><h3>Got an order on WhatsApp?</h3><p class="note">Copy the customer's message, then paste it here. It becomes an order in your app.</p><div class="btns"><button class="btn" data-act="olpaste">Paste customer's order</button></div></div>
+  <div class="card"><h3>How the lock works</h3><p class="note">When you press <b>Finalize and send</b>, the app signs the order with a secret key that stays on this phone. The customer's page checks the signature, shows "Confirmed", and switches the form off. If anyone edits a confirmed link, the page says it is not confirmed. The key is never put in backups or in links.</p></div>`;
+  return { t: 'Customer order link', back: 'tools', html };
+}
+forms.menu = d => {
+  DB.settings.menu = { fl: String(d.fl).replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').slice(0, 1500), wt: clip(d.wt, 80), sh: clip(d.sh, 120), lead: Math.max(0, Math.min(30, Math.round(num(d.lead)))) };
+  save(); toast('Menu saved');
+};
+function shareSheet(title, note, msg, phone) {
+  const href = 'https://wa.me/' + (phone ? esc(waNum(phone)) : '') + '?text=' + encodeURIComponent(msg);
+  openSheet(`<h2>${esc(title)}</h2><p class="note">${esc(note)}</p><textarea id="olmsg" readonly rows="6">${esc(msg)}</textarea>
+    <div class="btns"><a class="btn" target="_blank" rel="noopener noreferrer" href="${href}">Open WhatsApp</a><button class="btn sec" data-act="olcopy">Copy message</button><button class="btn sec" data-act="close">Close</button></div>
+    <div class="note">WhatsApp opens on your tap; nothing is sent automatically.</div>`);
+}
+acts.olcopy = async () => { const t = $('#olmsg'); if (!t) return; try { await navigator.clipboard.writeText(t.value); toast('Copied'); } catch (e) { t.select(); toast('Press and hold to copy'); } };
+acts.olink = async () => {
+  if (!DB.settings.phone) return toast('Add your shop phone in Settings first');
+  try { const k = await ensureKey(), link = orderBase() + '#c=' + b64u(menuCfg(k)); shareSheet('Customer order link', 'Send this to a customer. They open it, fill in the cake and send it back to you on WhatsApp.', `Hi! Order your ${DB.settings.shop} cake here. Choose the flavour, weight and date, then send it to us on WhatsApp:\n${link}`, ''); } catch (e) { toast('This phone cannot make the link'); }
+};
+acts.olsend = async d => {
+  const o = DB.orders.find(x => x.id === d.id); if (!o) return; const c = cust(o.custId), fin = d.k === 'final';
+  try {
+    const k = await ensureKey(); if (!o.ref) o.ref = newRef(); o.rev = (o.rev || 0) + 1;
+    const p = orderPayload(o, fin ? 'final' : 'draft'); if (fin) { p.sig = await signOrder(p); o.lock = true; if (o.status === 'new') o.status = 'confirmed'; } else o.lock = false;
+    save(); render(true);
+    const link = orderBase() + '#c=' + b64u(menuCfg(k)) + '&o=' + b64u(p), line = `${o.cake}, ${o.weight} kg · ${fdate(o.delivery)}${o.time ? ' ' + ftime(o.time) : ''}${o.price ? ' · ₹' + Math.round(num(o.price)) : ''}`;
+    const msg = fin ? `Hi ${c.name}, your cake order ${o.ref} is confirmed (final).\n${line}\nSee it here:\n${link}` : `Hi ${c.name}, here is your cake order ${o.ref} (version ${o.rev}, not final).\n${line}\nPlease check it. You can change it and send it back:\n${link}`;
+    shareSheet(fin ? 'Order is final' : 'Send to customer', fin ? 'The customer can see this order but cannot change it.' : 'The customer can check it and change it.', msg, c.phone);
+  } catch (e) { toast('Could not make the link on this phone'); }
+};
+acts.olreopen = d => { const o = DB.orders.find(x => x.id === d.id); if (o) { o.lock = false; save(); render(true); toast('Reopened. The customer can change it again once you send it.'); } };
+acts.olpaste = () => openSheet(`<h2>Paste customer's order</h2><form data-form="olpaste"><textarea name="txt" rows="8" maxlength="6000" required placeholder="Paste the WhatsApp message here"></textarea><div class="btns"><button class="btn" type="submit">Add order</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`);
+forms.olpaste = d => {
+  const m = /[#&]o=([A-Za-z0-9_-]{10,4000})/.exec(String(d.txt)); let p;
+  try { p = JSON.parse(new TextDecoder().decode(unb64(m[1]))); } catch (e) { return toast('No order found in that message'); }
+  if (!p || p.v !== 1 || !/^CC-[A-Z0-9]{4,6}$/.test(String(p.ref))) return toast('No order found in that message');
+  if (p.st === 'final') return toast('That is a final order, not a customer request');
+  const f = { ref: p.ref, rev: Math.max(0, Math.min(999, Math.round(num(p.rev)))), nm: clip(p.nm, 60), ph: clip(p.ph, 15), fl: clip(p.fl, 40), wt: num(p.wt) > 0 ? num(p.wt) : 1, sh: clip(p.sh, 24), ms: clip(p.ms, 60), dt: clip(p.dt, 10), tm: clip(p.tm, 5), ad: clip(p.ad, 160), nt: clip(p.nt, 200), pr: Math.max(0, Math.round(num(p.pr))) };
+  if (!f.nm || !/^\d{4}-\d{2}-\d{2}$/.test(f.dt)) return toast('That order is incomplete');
+  let o = DB.orders.find(x => x.ref === f.ref);
+  if (o && o.lock) return toast('That order is final. Reopen it first if the customer wants a change.');
+  if (o && f.rev <= (o.rev || 0)) return toast('That is an older version of the order');
+  const phone = f.ph; let c = o ? DB.customers.find(x => x.id === o.custId) : ((phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === f.nm.toLowerCase()));
+  if (!c) { c = { id: uid(), name: f.nm, phone, address: f.ad }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
+  const base = { custId: c.id, cake: f.fl, shape: f.sh, weight: f.wt, delivery: f.dt, time: f.tm || '17:00', address: f.ad, msg: f.ms, notes: f.nt, ref: f.ref, rev: f.rev, lock: false };
+  if (o) Object.assign(o, base); else { o = { id: uid(), status: 'new', pay: [], details: '', price: f.pr, date: today(), ...base }; DB.orders.push(o); }
+  save(); closeSheet(); location.hash = '#/order/' + o.id; render(); toast(o.rev > 1 ? 'Order updated from the customer' : 'Order added. Check the price.');
 };
 
 /* ---------- events ---------- */
