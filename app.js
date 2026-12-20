@@ -29,7 +29,7 @@ const NOTE_FIELDS = [['flavour', 'Flavour'], ['size', 'Size / servings'], ['them
 /* ---------- storage ---------- */
 const defaults = () => ({ v: 1, settings: { shop: 'CreamyCheers', owner: '', phone: '', upi: '', address: '', fssai: '', gst: 0, invNo: 0, pinHash: '', pinSalt: '', yt: '', demo: false }, customers: [], orders: [], expenses: [], invoices: [], notes: [], trends: [] });
 function load() {
-  try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === 1) { const d = defaults(); const r = { ...d, ...j, settings: { ...d.settings, ...j.settings } }; delete r.settings.sign; delete r.settings.menu; delete r.settings.orderUrl; return r; } } catch (e) { /* fall through to fresh data */ }
+  try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === 1) { const d = defaults(); const r = { ...d, ...j, settings: { ...d.settings, ...j.settings } }; if (['sign', 'menu', 'orderUrl'].some(k => k in (j.settings || {}))) { delete r.settings.sign; delete r.settings.menu; delete r.settings.orderUrl; try { localStorage.setItem(KEY, JSON.stringify(r)); } catch (e) { /* keep going */ } } return r; } } catch (e) { /* fall through to fresh data */ }
   const d = defaults(); seed(d); return d;
 }
 let DB = load();
