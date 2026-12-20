@@ -1,7 +1,7 @@
 // Static safety check for the app files. Run: node security-check.js
 const fs = require('fs');
 const files = ['index.html', 'app.js', 'sw.js', 'styles.css', 'manifest.webmanifest', 'dashboard.html', 'dashboard.js', 'dashboard.css'];
-const ALLOWED = new Set(['https://www.googleapis.com', 'https://i.ytimg.com', 'https://www.instagram.com', 'https://www.youtube.com', 'https://wa.me', 'https://pythonbiswa.github.io', 'http://www.w3.org']);
+const ALLOWED = new Set(['https://www.googleapis.com', 'https://i.ytimg.com', 'https://www.instagram.com', 'https://www.youtube.com', 'https://wa.me', 'http://www.w3.org']);
 let bad = 0; const fail = m => { console.log('FAIL  ' + m); bad++; }; const ok = m => console.log('ok    ' + m);
 const src = Object.fromEntries(files.map(f => [f, fs.readFileSync(f, 'utf8')]));
 const html = src['index.html'] + src['dashboard.html'], js = src['app.js'] + src['sw.js'] + src['dashboard.js'];
