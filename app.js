@@ -110,7 +110,7 @@ function pageHome() {
   const star = s.cakes[0], mx = star ? star.n : 1;
   const html = `
   ${DB.settings.demo ? `<div class="banner">You are looking at <b>demo data</b>. <button class="chip" data-act="cleardemo">Clear demo data</button></div>` : ''}
-  ${reminderCard()}${outreachTile()}
+  ${reminderCard()}${monthlyCard()}${outreachTile()}
   <div class="monthbar"><button class="iconbtn" data-act="mprev" aria-label="Previous month">‹</button><b>${esc(mname(mk))}</b><button class="iconbtn" data-act="mnext" aria-label="Next month">›</button></div>
   <div class="kpis">
     <div class="kpi"><small>Money in</small><b class="in">${inr(s.inn)}</b></div>
@@ -310,6 +310,8 @@ function pageSettings() {
     <div class="btns one"><button class="btn" type="submit">Save</button></div></form>
   <div class="card"><h3>🔒 App lock</h3><p class="note">${secure ? '' : 'PIN lock needs a secure (https) connection. '}A PIN stops other people opening the app on your phone. Your phone screen lock is still your main protection.</p>
     ${S.pinHash ? `<div class="btns"><button class="btn sec" data-act="pinset">Change PIN</button><button class="btn red" data-act="pinoff">Remove PIN</button></div>` : `<div class="btns one"><button class="btn" data-act="pinset"${secure ? '' : ' disabled'}>Set a PIN</button></div>`}</div>
+  <div class="card"><h3>💾 Monthly backup</h3><p class="note">Once a month, save one file named <b>${esc(monthlyName(monthlyTarget() || today().slice(0, 7)))}</b> and add it to the laptop dashboard. ${S.lastMonthly ? 'Last saved: <b>' + esc(monthLabel(S.lastMonthly)) + '</b>.' : 'Not saved yet.'}</p>
+    <div class="btns one"><button class="btn" data-act="monthly">Save monthly backup</button></div></div>
   <div class="card"><h3>💾 Backup</h3><p class="note">Your data exists only on this phone. If you clear browser data or lose the phone it is gone, so back up often.</p>
     <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn sec" data-act="import">Restore backup</button></div><input type="file" id="impFile" class="hide" accept=".json,application/json">
     <div class="btns one"><button class="btn sec" data-act="persist">Ask phone to keep my data safe</button></div></div>
@@ -445,6 +447,26 @@ async function hashPin(pin, saltB64) {
 async function aesKey(pw, salt) { const k = await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 250000 }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }
 async function encrypt(text, pw) { const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(pw, salt), enc(text)); return { app: 'cc-baker', enc: 1, salt: b64e(salt), iv: b64e(iv), data: b64e(new Uint8Array(ct)) }; }
 async function decrypt(j, pw) { const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(j.iv) }, await aesKey(pw, b64d(j.salt)), b64d(j.data)); return new TextDecoder().decode(pt); }
+/* ---------- monthly backup file: creamycheers_<Month>_<Year>.json ---------- */
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthLabel = k => { const [y, m] = String(k).split('-').map(Number); return MONTH_NAMES[m - 1] ? MONTH_NAMES[m - 1] + ' ' + y : ''; };
+const monthlyName = k => 'creamycheers_' + monthLabel(k).replace(' ', '_') + '.json';
+function monthlyTarget() {
+  const S = DB.settings; if (S.demo || !DB.orders.length) return null;
+  const t = today(), cur = t.slice(0, 7), prev = addM(cur, -1), day = +t.slice(8, 10), last = S.lastMonthly || '';
+  if (day >= 25 && last < cur) return cur;
+  if (day <= 10 && last < prev && DB.orders.some(o => mkey(o.date) === prev)) return prev;
+  return null;
+}
+function monthlyCard() {
+  const k = monthlyTarget(); if (!k) return '';
+  return `<div class="card remind"><div class="row"><h3>💾 Monthly backup</h3><button class="chip" data-act="monthly" data-key="${k}">Save file</button></div><div class="note">Save <b>${esc(monthLabel(k))}</b> and add it to your laptop dashboard.</div></div>`;
+}
+async function monthlyBlob(k, pw) {
+  const payload = JSON.stringify({ app: 'cc-baker', v: 1, at: new Date().toISOString(), month: k, data: DB, photos: await allPhotos() });
+  return new Blob([pw ? JSON.stringify({ ...(await encrypt(payload, pw)), month: k }) : payload], { type: 'application/json' });
+}
+function markMonthly(k) { if (k > (DB.settings.lastMonthly || '')) { DB.settings.lastMonthly = k; save(); } }
 async function applyImport(obj) {
   const d = obj && obj.data;
   if (!d || d.v !== 1 || !['customers', 'orders', 'expenses', 'invoices', 'notes', 'trends'].every(k => Array.isArray(d[k]))) throw new Error('bad');
@@ -515,6 +537,19 @@ acts.reviewcard = async d => {
 };
 acts.cardsave = () => ui.cardBlob && download(ui.cardName || 'review-card.jpg', ui.cardBlob);
 acts.cardshare = async () => { if (!ui.cardBlob) return; const f = new File([ui.cardBlob], ui.cardName || 'review-card.jpg', { type: 'image/jpeg' }); try { if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else download(f.name, ui.cardBlob); } catch (e) { /* cancelled */ } };
+acts.monthly = d => {
+  const k = /^\d{4}-\d{2}$/.test(d.key || '') ? d.key : (monthlyTarget() || today().slice(0, 7)); ui.monthKey = k;
+  openSheet(`<h2>Monthly backup</h2><p class="mut">This saves <b>${esc(monthlyName(k))}</b> with your orders, money, customers, reviews and photos. Add a password to lock it (recommended). You type the same password on the laptop.</p><form data-form="monthly"><label>Password (optional)</label><input name="pw" id="mpw" type="password" autocomplete="off" maxlength="60"><div class="btns"><button class="btn" type="submit">Save to phone</button><button class="btn sec" type="button" data-act="monthlyshare">Send to laptop…</button></div><div class="btns one"><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`);
+};
+acts.monthlyshare = async () => {
+  const k = ui.monthKey, pw = ($('#mpw') || {}).value || '';
+  try {
+    const blob = await monthlyBlob(k, pw); let shared = false;
+    for (const type of ['application/json', 'text/plain']) { const f = new File([blob], monthlyName(k), { type }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); shared = true; break; } }
+    if (!shared) download(monthlyName(k), blob);
+    markMonthly(k); closeSheet(); render(true); toast(shared ? 'Monthly backup sent' : 'Saved to your downloads');
+  } catch (e) { if (e && e.name === 'AbortError') return; toast('Could not open Share. Use Save to phone.'); }
+};
 acts.calone = d => { const o = DB.orders.find(x => x.id === d.id); if (o) { download('cc-order-' + o.delivery + '.ics', makeIcs([o])); toast('Open the downloaded file to add it to your calendar'); } };
 acts.calall = () => { const r = reminders(), l = [...r.overdue, ...r.today, ...r.tomorrow]; if (l.length) { download('cc-upcoming-orders.ics', makeIcs(l)); toast('Open the downloaded file to add them to your calendar'); } };
 acts.outmsg = d => { (DB.settings.out = DB.settings.out || {})[d.id] = today(); save(); toast('Marked as messaged. Attach the flyer in WhatsApp.'); };
@@ -529,6 +564,7 @@ forms.flyer = async d => {
     openSheet(`<h2>Your flyer</h2><img class="photo slide" alt="New cakes flyer" src="${u}"><div class="btns"><button class="btn" data-act="cardsave">Save flyer</button><button class="btn sec" data-act="cardshare">Share</button></div><div class="note">Share opens your phone's share list. Pick WhatsApp and then the customer.</div><div class="btns one"><button class="btn sec" data-act="close">Close</button></div>`);
   } catch (e) { toast('Could not make the flyer'); }
 };
+forms.monthly = async d => { const k = ui.monthKey; try { download(monthlyName(k), await monthlyBlob(k, d.pw)); markMonthly(k); closeSheet(); render(true); toast(monthlyName(k) + ' saved to your downloads'); } catch (e) { toast('Could not save the file'); } };
 forms.review = d => { const o = DB.orders.find(x => x.id === $('form[data-form=review]').dataset.id); if (!o) return; o.review = { stars: Math.min(5, Math.max(1, Math.round(num(d.stars)) || 5)), text: (d.text || '').trim(), imp: (d.imp || '').trim(), pub: !!d.pub, date: (o.review && o.review.date) || today() }; save(); closeSheet(); render(true); toast('Review saved'); };
 acts.delphoto = d => confirmSheet('Remove this photo? This cannot be undone.', 'delphoto2', d.id);
 acts.delphoto2 = async d => { const [oid, kind, pid] = d.id.split('|'), o = DB.orders.find(x => x.id === oid); if (!o) return; if (kind === 'r') o.refs = (o.refs || []).filter(r => r.id !== pid); else o.after = (o.after || []).filter(p => p !== pid); await pdel([pid]); save(); closeSheet(); render(true); };

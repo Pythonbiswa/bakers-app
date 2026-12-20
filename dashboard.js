@@ -16,35 +16,68 @@ const nowKey = () => { const d = new Date(); return d.getFullYear() + '-' + pad(
 const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 const bar = p => `<svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bg" width="100" height="8" rx="4"/><rect class="fg" width="${Math.max(2, Math.min(100, p))}" height="8" rx="4"/></svg>`;
 
-let DB = null, month = '', info = '';
+let DB = null, month = '';
+const sources = [];   // every monthly file that has been opened: { name, at, month, data }
+let queue = [];       // locked files waiting for a password: { name, j }
 
-/* ---------- reading the file ---------- */
+/* ---------- reading the files ---------- */
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function decrypt(j, pw) {
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64d(j.salt), iterations: 250000 }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(j.iv) }, key, b64d(j.data)));
 }
-const msg = t => { $('#msg').textContent = t; };
-let pending = null;
-async function openFile(f) {
-  msg(''); $('#pwf').classList.add('hide'); pending = null;
-  try {
-    const j = JSON.parse(await f.text()); if (j.app !== 'cc-baker') throw new Error('bad');
-    info = f.name;
-    if (j.enc) { pending = j; $('#pwf').classList.remove('hide'); $('#pw').focus(); return; }
-    start(j);
-  } catch (e) { msg('That is not a CreamyCheers backup file.'); }
+let note = '';
+function gate() {
+  const q = queue[0];
+  $('#pwf').classList.toggle('hide', !q); if (q) { $('#pwl').textContent = 'Password for ' + q.name; }
+  $('#msg').textContent = note; $('#gate').classList.toggle('hide', !q && !note);
+  if (q) $('#pw').focus();
 }
-function start(j) {
+async function openFiles(list) {
+  note = ''; const bad = [];
+  for (const f of list) {
+    try {
+      if (f.size > 400 * 1024 * 1024) throw new Error('big');
+      const j = JSON.parse(await f.text()); if (!j || j.app !== 'cc-baker') throw new Error('bad');
+      if (j.enc) queue.push({ name: f.name, j }); else if (!addSource(j, f.name)) bad.push(f.name);
+    } catch (e) { bad.push(f.name); }
+  }
+  if (bad.length) note = 'Not a CreamyCheers backup (or damaged): ' + bad.join(', ');
+  finish();
+}
+function addSource(j, name) {
   const d = j && j.data;
-  if (!d || d.v !== 1 || !['customers', 'orders', 'expenses'].every(k => Array.isArray(d[k]))) { msg('That backup file is damaged or from a different app.'); return; }
-  d.orders.forEach(o => { o.pay = Array.isArray(o.pay) ? o.pay : []; });
-  DB = { shop: (d.settings && d.settings.shop) || 'CreamyCheers', customers: d.customers, orders: d.orders, expenses: d.expenses };
-  info += j.at ? ' · backup made ' + new Date(j.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  const have = months(); month = have.includes(nowKey()) ? nowKey() : (have[0] || nowKey());
+  if (!d || d.v !== 1 || !['customers', 'orders', 'expenses'].every(k => Array.isArray(d[k]))) return false;
+  const i = sources.findIndex(s => s.name === name && s.at === (j.at || '')); if (i >= 0) sources.splice(i, 1);
+  sources.push({ name, at: j.at || '', month: /^\d{4}-\d{2}$/.test(j.month || '') ? j.month : '', data: d });
+  return true;
+}
+function finish() {
+  if (sources.length) { merge(); show(); }
+  gate();
+}
+/* Every file is a full snapshot. Files are combined record by record: when the same
+   customer / order / expense is in several files, the newest file wins. Older files keep
+   anything you have since deleted on the phone, so your history is never lost. */
+function merge() {
+  const maps = { customers: new Map(), orders: new Map(), expenses: new Map() };
+  [...sources].sort((a, b) => String(a.at).localeCompare(String(b.at))).forEach(s => {
+    for (const k of Object.keys(maps)) for (const r of s.data[k]) if (r && typeof r === 'object') maps[k].set(r.id != null ? String(r.id) : JSON.stringify(r), r);
+  });
+  const newest = sources.reduce((a, b) => String(a.at) >= String(b.at) ? a : b);
+  DB = { shop: (newest.data.settings && newest.data.settings.shop) || 'CreamyCheers', customers: [...maps.customers.values()], orders: [...maps.orders.values()], expenses: [...maps.expenses.values()] };
+  DB.orders.forEach(o => { o.pay = Array.isArray(o.pay) ? o.pay : []; });
+}
+function show() {
+  const have = months(); if (!have.includes(month)) month = have.includes(nowKey()) ? nowKey() : (have[0] || nowKey());
   $('#land').classList.add('hide'); $('#dash').classList.remove('hide'); $('#hdr').classList.remove('hide');
   render();
+}
+const fileDate = at => at ? new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown';
+function filesCard() {
+  const list = [...sources].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return `<div class="card wide noprint"><h3>Files in this view (${sources.length})</h3>${list.map(s => `<div class="item"><div><b>${esc(s.name)}</b><small>${s.month ? esc(mname(s.month)) + ' · ' : ''}saved ${esc(fileDate(s.at))} · ${s.data.orders.length} orders</small></div><button class="btn sec" data-act="rm" data-i="${sources.indexOf(s)}" type="button">Remove</button></div>`).join('')}<p class="note">Add each new monthly file with “+ Add month file”. If the same order is in two files, the newer file is used.</p></div>`;
 }
 
 /* ---------- maths (same rules as the phone app) ---------- */
@@ -85,7 +118,8 @@ function render() {
   const revs = DB.orders.filter(o => o.review), avg = revs.length ? sum(revs, o => num(o.review.stars)) / revs.length : 0;
   const up = DB.orders.filter(o => !['delivered', 'cancelled'].includes(o.status)).sort((a, b) => String(a.delivery).localeCompare(String(b.delivery))).slice(0, 6);
   const i = have.indexOf(month);
-  $('#sub').textContent = DB.shop + ' · ' + info;
+  const latest = sources.reduce((a, b) => String(a.at) >= String(b.at) ? a : b);
+  $('#sub').textContent = DB.shop + ' · ' + sources.length + ' file' + (sources.length > 1 ? 's' : '') + ' · latest saved ' + fileDate(latest.at);
   $('#dash').innerHTML = `
   <div class="monthbar"><button class="iconbtn" data-act="mprev" aria-label="Previous month"${i >= have.length - 1 ? ' disabled' : ''}>‹</button>
     <label class="sr" for="mSel">Month</label><select id="mSel">${have.map(m => `<option value="${m}"${m === month ? ' selected' : ''}>${esc(mname(m))}</option>`).join('')}</select>
@@ -109,22 +143,35 @@ function render() {
     <div class="card"><h3>Top customers · paid so far</h3>${rows(spenders, inr)}</div>
     <div class="card"><h3>Customer reviews</h3>${revs.length ? `<div class="row"><b class="stars" role="img" aria-label="${avg.toFixed(1)} out of 5">${stars(Math.round(avg))}</b><b>${avg.toFixed(1)} out of 5 · ${revs.length} review${revs.length > 1 ? 's' : ''}</b></div>${[5, 4, 3, 2, 1].map(n => { const k = revs.filter(o => num(o.review.stars) === n).length; return `<div class="rank"><div class="row"><span>${n} ★</span><small>${k}</small></div>${bar(k / revs.length * 100)}</div>`; }).join('')}` : '<div class="empty">No reviews yet.</div>'}</div></div>
   <div class="card wide"><h3>Coming up</h3>${up.map(o => `<div class="item"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><small>${fdate(o.delivery)} · ${esc(o.status)}</small></div><b>${bal(o) > 0 ? 'Due ' + inr(bal(o)) : 'Paid ✓'}</b></div>`).join('') || '<div class="empty">No pending deliveries.</div>'}</div>
-  <p class="note">Read-only view of your backup. To see newer numbers, export a fresh backup on your phone and open it here.</p>`;
+  ${filesCard()}
+  <p class="note">Read-only view. To bring in newer numbers, save this month’s file on your phone and add it here.</p>`;
 }
 
 /* ---------- events ---------- */
-$('#f').addEventListener('change', e => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ''; });
+['#f', '#f2'].forEach(id => $(id).addEventListener('change', e => { if (e.target.files.length) openFiles([...e.target.files]); e.target.value = ''; }));
 $('#pwf').addEventListener('submit', async e => {
-  e.preventDefault(); if (!pending) return;
-  try { const j = JSON.parse(await decrypt(pending, $('#pw').value)); $('#pw').value = ''; pending = null; start(j); } catch (err) { msg('Wrong password or damaged file.'); }
+  e.preventDefault(); const q = queue[0]; if (!q) return;
+  try {
+    const j = JSON.parse(await decrypt(q.j, $('#pw').value)); $('#pw').value = '';
+    if (!addSource(j, q.name)) { queue.shift(); note = 'Damaged file: ' + q.name; } else { queue.shift(); note = ''; }
+    finish();
+  } catch (err) { note = 'Wrong password or damaged file.'; gate(); }
 });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; const a = t.dataset.act, have = DB ? months() : [];
   if (a === 'mprev') { month = have[have.indexOf(month) + 1] || month; render(); }
   if (a === 'mnext') { month = have[have.indexOf(month) - 1] || month; render(); }
   if (a === 'print') window.print();
-  if (a === 'again') { DB = null; pending = null; $('#dash').innerHTML = ''; $('#dash').classList.add('hide'); $('#hdr').classList.add('hide'); $('#land').classList.remove('hide'); $('#sub').textContent = 'Open a backup file to see your dashboard'; $('#pwf').classList.add('hide'); msg(''); }
+  if (a === 'add') $('#f2').click();
+  if (a === 'skip') { queue.shift(); $('#pw').value = ''; note = ''; finish(); }
+  if (a === 'rm') { const i = +t.dataset.i; if (sources[i]) sources.splice(i, 1); if (sources.length) { merge(); show(); } else reset(); }
+  if (a === 'again') reset();
 });
+function reset() {
+  DB = null; sources.length = 0; queue = []; note = ''; $('#pw').value = '';
+  $('#dash').innerHTML = ''; $('#dash').classList.add('hide'); $('#hdr').classList.add('hide'); $('#land').classList.remove('hide');
+  $('#sub').textContent = 'Open your monthly backup files to see your dashboard'; gate();
+}
 document.addEventListener('change', e => { if (e.target.id === 'mSel') { month = e.target.value; render(); } });
-['dragover', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' && e.dataTransfer.files[0] && !DB) openFile(e.dataTransfer.files[0]); }));
+['dragover', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' && e.dataTransfer.files.length) openFiles([...e.dataTransfer.files]); }));
 })();

@@ -57,4 +57,6 @@ svg.bar .bg{fill:#ede0fa}svg.bar .fg{fill:var(--pink2)}
 .stars{color:#e8a317;letter-spacing:2px;font-size:1.2rem}
 @media (max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:560px){.kpis{grid-template-columns:1fr 1fr}main{padding:14px}.top{padding:10px 14px}}
-@media print{.top .acts,.monthbar{display:none}body{background:#fff}.card,.kpi{box-shadow:none;border:1px solid #ddd}}
+@media print{.top .acts,.monthbar,.noprint{display:none}body{background:#fff}.card,.kpi{box-shadow:none;border:1px solid #ddd}}
+
+#gate{max-width:620px;margin:16px auto}#gate form{display:grid;gap:8px;margin-bottom:6px}#gate .acts{flex-wrap:wrap}

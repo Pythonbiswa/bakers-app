@@ -15,16 +15,19 @@
 <header class="top">
   <img src="icon.svg" alt="" class="lg">
   <div><h1>CreamyCheers · Analytics</h1><small id="sub">Open a backup file to see your dashboard</small></div>
-  <div class="acts hide" id="hdr"><button class="btn sec" data-act="print" type="button">Print</button><button class="btn sec" data-act="again" type="button">Open another file</button></div>
+  <div class="acts hide" id="hdr"><button class="btn" data-act="add" type="button">+ Add month file</button><button class="btn sec" data-act="print" type="button">Print</button><button class="btn sec" data-act="again" type="button">Start over</button></div>
 </header>
 <main>
   <section class="card land" id="land">
-    <h2>Open your backup file</h2>
-    <p>On your phone go to <b>Tools → Settings &amp; security → Export backup</b>. Send the file to this laptop, then choose it below or drop it on this page.</p>
-    <input type="file" id="f" accept=".json,application/json" aria-label="Backup file">
-    <form id="pwf" class="hide" data-form="pw"><label for="pw">Backup password</label><input type="password" id="pw" name="pw" autocomplete="off" maxlength="60"><button class="btn" type="submit">Unlock</button></form>
+    <h2>Open your monthly backup files</h2>
+    <p>Once a month, on your phone, save <b>creamycheers_December_2026.json</b> (use the same name pattern for every month). Send it to this laptop, then choose it below or drop it on this page. You can pick <b>several months at once</b>, and add the next month later.</p>
+    <input type="file" id="f" accept=".json,.dat,.txt,application/json,text/plain" multiple aria-label="Monthly backup files">
+    <p class="note">🔒 The files are read inside this browser tab only. Nothing is uploaded, nothing is saved on this laptop, and this page is not allowed to contact any website. Closing the tab clears it.</p>
+  </section>
+  <input type="file" id="f2" class="hide" accept=".json,.dat,.txt,application/json,text/plain" multiple aria-label="Add monthly backup files">
+  <section class="card hide" id="gate" aria-live="polite">
+    <form id="pwf" class="hide" data-form="pw"><label for="pw" id="pwl">Backup password</label><input type="password" id="pw" name="pw" autocomplete="off" maxlength="60"><div class="acts"><button class="btn" type="submit">Unlock</button><button class="btn sec" type="button" data-act="skip">Skip this file</button></div></form>
     <p id="msg" role="alert" class="err"></p>
-    <p class="note">🔒 The file is read inside this browser tab only. Nothing is uploaded, nothing is saved on this laptop, and this page is not allowed to contact any website. Closing the tab clears it.</p>
   </section>
   <div id="dash" class="hide"></div>
 </main>
