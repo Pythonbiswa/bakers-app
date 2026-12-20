@@ -46,28 +46,42 @@ async function openFiles(list) {
   if (bad.length) note = 'Not a CreamyCheers backup (or damaged): ' + bad.join(', ');
   finish();
 }
+const okPhotos = ph => ph && typeof ph === 'object' && !Array.isArray(ph);
 function addSource(j, name) {
-  const d = j && j.data;
-  if (!d || d.v !== 1 || !['customers', 'orders', 'expenses'].every(k => Array.isArray(d[k]))) return false;
-  const i = sources.findIndex(s => s.name === name && s.at === (j.at || '')); if (i >= 0) sources.splice(i, 1);
-  sources.push({ name, at: j.at || '', month: /^\d{4}-\d{2}$/.test(j.month || '') ? j.month : '', data: d });
-  return true;
+  const mon = /^\d{4}-\d{2}$/.test(j && j.month || '') ? j.month : '', at = (j && j.at) || '';
+  let entry;
+  if (j && j.kind === 'photos') { if (!okPhotos(j.photos)) return false; entry = { name, at, month: mon, data: null, photos: j.photos }; }
+  else {
+    const d = j && j.data;
+    if (!d || d.v !== 1 || !['customers', 'orders', 'expenses'].every(k => Array.isArray(d[k]))) return false;
+    entry = { name, at, month: mon, data: d, photos: okPhotos(j.photos) ? j.photos : null };   // older backups carry their photos inside
+  }
+  const i = sources.findIndex(x => x.name === name && x.at === at); if (i >= 0) sources.splice(i, 1);
+  sources.push(entry); return true;
 }
+const hasData = () => sources.some(x => x.data);
 function finish() {
-  if (sources.length) { merge(); show(); }
+  if (hasData()) { merge(); show(); }
+  else if (sources.length) { backToLanding(); note = note || 'Photos are loaded. Now add the monthly data file (the one without “_photos” in its name).'; }
   gate();
 }
-/* Every file is a full snapshot. Files are combined record by record: when the same
+/* Every data file is a full snapshot. Files are combined record by record: when the same
    customer / order / expense is in several files, the newest file wins. Older files keep
    anything you have since deleted on the phone, so your history is never lost. */
+let PH = {};
 function merge() {
-  const maps = { customers: new Map(), orders: new Map(), expenses: new Map() };
+  const maps = { customers: new Map(), orders: new Map(), expenses: new Map() }; PH = {};
   [...sources].sort((a, b) => String(a.at).localeCompare(String(b.at))).forEach(s => {
-    for (const k of Object.keys(maps)) for (const r of s.data[k]) if (r && typeof r === 'object') maps[k].set(r.id != null ? String(r.id) : JSON.stringify(r), r);
+    if (s.photos) for (const [id, u] of Object.entries(s.photos)) if (typeof u === 'string' && u.startsWith('data:image/')) PH[id] = u;
+    if (s.data) for (const k of Object.keys(maps)) for (const r of s.data[k]) if (r && typeof r === 'object') maps[k].set(r.id != null ? String(r.id) : JSON.stringify(r), r);
   });
-  const newest = sources.reduce((a, b) => String(a.at) >= String(b.at) ? a : b);
+  const dataSrc = sources.filter(x => x.data), newest = dataSrc.reduce((a, b) => String(a.at) >= String(b.at) ? a : b);
   DB = { shop: (newest.data.settings && newest.data.settings.shop) || 'CreamyCheers', customers: [...maps.customers.values()], orders: [...maps.orders.values()], expenses: [...maps.expenses.values()] };
   DB.orders.forEach(o => { o.pay = Array.isArray(o.pay) ? o.pay : []; });
+}
+function backToLanding() {
+  DB = null; $('#dash').innerHTML = ''; $('#dash').classList.add('hide'); $('#hdr').classList.add('hide'); $('#land').classList.remove('hide');
+  $('#sub').textContent = 'Open your monthly backup files to see your dashboard';
 }
 function show() {
   const have = months(); if (!have.includes(month)) month = have.includes(nowKey()) ? nowKey() : (have[0] || nowKey());
@@ -77,7 +91,20 @@ function show() {
 const fileDate = at => at ? new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown';
 function filesCard() {
   const list = [...sources].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  return `<div class="card wide noprint"><h3>Files in this view (${sources.length})</h3>${list.map(s => `<div class="item"><div><b>${esc(s.name)}</b><small>${s.month ? esc(mname(s.month)) + ' · ' : ''}saved ${esc(fileDate(s.at))} · ${s.data.orders.length} orders</small></div><button class="btn sec" data-act="rm" data-i="${sources.indexOf(s)}" type="button">Remove</button></div>`).join('')}<p class="note">Add each new monthly file with “+ Add month file”. If the same order is in two files, the newer file is used.</p></div>`;
+  const what = x => (x.data ? x.data.orders.length + ' orders' : '') + (x.data && x.photos ? ' · ' : '') + (x.photos ? Object.keys(x.photos).length + ' photos' : '');
+  return `<div class="card wide noprint"><h3>Files in this view (${sources.length})</h3>${list.map(s => `<div class="item"><div><b>${esc(s.name)}</b><small>${s.month ? esc(mname(s.month)) + ' · ' : ''}saved ${esc(fileDate(s.at))} · ${what(s)}</small></div><button class="btn sec" data-act="rm" data-i="${sources.indexOf(s)}" type="button">Remove</button></div>`).join('')}<p class="note">Add each new monthly file, and its “_photos” file, with “+ Add month file”. If the same order is in two files, the newer file is used.</p></div>`;
+}
+let showPh = false;
+function photosCard(mk, ords) {
+  const withP = ords.filter(o => [...(o.refs || []).map(r => r.id), ...(o.after || [])].length);
+  const loaded = Object.keys(PH).length, head = `<h3>Photos · ${esc(mname(mk))}</h3>`;
+  if (!withP.length) return `<div class="card wide noprint">${head}<div class="empty">No photos on this month’s orders.</div></div>`;
+  if (!loaded) return `<div class="card wide noprint">${head}<div class="empty">${withP.length} order${withP.length > 1 ? 's' : ''} have photos. Add the matching “_photos” file with “+ Add month file” to see them.</div></div>`;
+  if (!showPh) return `<div class="card wide noprint">${head}<div class="row2"><span>${withP.length} order${withP.length > 1 ? 's' : ''} with photos. Hidden until you ask, so nobody sees customer pictures by accident.</span><button class="btn" data-act="showph" type="button">Show photos</button></div></div>`;
+  const pic = (id, cap, alt) => PH[id] ? `<figure class="ph"><img class="pimg" data-act="zoom" src="${PH[id]}" alt="${esc(alt)}">${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>` : `<figure class="ph miss"><div class="pimg">Photo not in the loaded files</div></figure>`;
+  return `<div class="card wide noprint">${head}<div class="row2"><span>Click a photo to enlarge it.</span><button class="btn sec" data-act="hideph" type="button">Hide photos</button></div>${withP.map(o => `<div class="porder"><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><small>${fdate(o.delivery)}</small>
+    ${(o.refs || []).length ? `<h4>Customer’s photos and instructions</h4><div class="pgrid">${o.refs.map(r => pic(r.id, r.ins, 'Customer reference photo')).join('')}</div>` : ''}
+    ${(o.after || []).length ? `<h4>Finished cake</h4><div class="pgrid">${o.after.map(id => pic(id, '', 'Finished cake photo')).join('')}</div>` : ''}</div>`).join('')}</div>`;
 }
 
 /* ---------- maths (same rules as the phone app) ---------- */
@@ -143,6 +170,7 @@ function render() {
     <div class="card"><h3>Top customers · paid so far</h3>${rows(spenders, inr)}</div>
     <div class="card"><h3>Customer reviews</h3>${revs.length ? `<div class="row"><b class="stars" role="img" aria-label="${avg.toFixed(1)} out of 5">${stars(Math.round(avg))}</b><b>${avg.toFixed(1)} out of 5 · ${revs.length} review${revs.length > 1 ? 's' : ''}</b></div>${[5, 4, 3, 2, 1].map(n => { const k = revs.filter(o => num(o.review.stars) === n).length; return `<div class="rank"><div class="row"><span>${n} ★</span><small>${k}</small></div>${bar(k / revs.length * 100)}</div>`; }).join('')}` : '<div class="empty">No reviews yet.</div>'}</div></div>
   <div class="card wide"><h3>Coming up</h3>${up.map(o => `<div class="item"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><small>${fdate(o.delivery)} · ${esc(o.status)}</small></div><b>${bal(o) > 0 ? 'Due ' + inr(bal(o)) : 'Paid ✓'}</b></div>`).join('') || '<div class="empty">No pending deliveries.</div>'}</div>
+  ${photosCard(month, s.ords)}
   ${filesCard()}
   <p class="note">Read-only view. To bring in newer numbers, save this month’s file on your phone and add it here.</p>`;
 }
@@ -164,11 +192,14 @@ document.addEventListener('click', e => {
   if (a === 'print') window.print();
   if (a === 'add') $('#f2').click();
   if (a === 'skip') { queue.shift(); $('#pw').value = ''; note = ''; finish(); }
-  if (a === 'rm') { const i = +t.dataset.i; if (sources[i]) sources.splice(i, 1); if (sources.length) { merge(); show(); } else reset(); }
+  if (a === 'showph') { showPh = true; render(); }
+  if (a === 'hideph') { showPh = false; render(); }
+  if (a === 'zoom') t.classList.toggle('big');
+  if (a === 'rm') { const i = +t.dataset.i; if (sources[i]) sources.splice(i, 1); if (!sources.length) reset(); else { note = ''; finish(); } }
   if (a === 'again') reset();
 });
 function reset() {
-  DB = null; sources.length = 0; queue = []; note = ''; $('#pw').value = '';
+  DB = null; PH = {}; showPh = false; sources.length = 0; queue = []; note = ''; $('#pw').value = '';
   $('#dash').innerHTML = ''; $('#dash').classList.add('hide'); $('#hdr').classList.add('hide'); $('#land').classList.remove('hide');
   $('#sub').textContent = 'Open your monthly backup files to see your dashboard'; gate();
 }

@@ -60,3 +60,10 @@ svg.bar .bg{fill:#ede0fa}svg.bar .fg{fill:var(--pink2)}
 @media print{.top .acts,.monthbar,.noprint{display:none}body{background:#fff}.card,.kpi{box-shadow:none;border:1px solid #ddd}}
 
 #gate{max-width:620px;margin:16px auto}#gate form{display:grid;gap:8px;margin-bottom:6px}#gate .acts{flex-wrap:wrap}
+.row2{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.porder{padding:10px 0;border-top:1px solid var(--line)}.porder small{margin-left:8px;color:var(--mut)}.porder h4{margin:10px 0 6px;font-size:.9rem;color:var(--mut)}
+.pgrid{display:flex;flex-wrap:wrap;gap:10px}
+figure.ph{margin:0;max-width:100%}figure.ph figcaption{font-size:.8rem;color:var(--mut);max-width:180px;margin-top:3px}
+.pimg{width:160px;height:160px;object-fit:cover;border-radius:12px;border:1px solid var(--line);cursor:zoom-in;display:block;background:#fff}
+.pimg.big{width:min(100%,560px);height:auto;max-height:80vh;object-fit:contain;cursor:zoom-out}
+figure.ph.miss .pimg{display:flex;align-items:center;justify-content:center;text-align:center;font-size:.8rem;color:var(--mut);padding:8px;cursor:default}
