@@ -67,7 +67,8 @@ function seed(d) {
 
 /* ---------- maths ---------- */
 const paid = o => sum(o.pay, p => p.amt);
-const bal = o => o.price - paid(o);
+const tot = o => num(o.price) + num(o.cc);
+const bal = o => tot(o) - paid(o);
 const live = o => o.status !== 'cancelled';
 const cust = id => DB.customers.find(c => c.id === id) || { id: '', name: 'Unknown', phone: '', address: '' };
 function stats(mk) {
@@ -75,10 +76,10 @@ function stats(mk) {
   const out = sum(DB.expenses.filter(e => mkey(e.date) === mk), e => e.amt);
   const ords = DB.orders.filter(o => live(o) && mkey(o.date) === mk);
   const m = {};
-  ords.forEach(o => { const c = m[o.cake] || (m[o.cake] = { name: o.cake, n: 0, rev: 0, kg: 0 }); c.n++; c.rev += o.price; c.kg += o.weight; });
+  ords.forEach(o => { const c = m[o.cake] || (m[o.cake] = { name: o.cake, n: 0, rev: 0, kg: 0 }); c.n++; c.rev += tot(o); c.kg += o.weight; });
   const cakes = Object.values(m).sort((a, b) => b.n - a.n || b.rev - a.rev);
-  const big = ords.slice().sort((a, b) => b.weight - a.weight || b.price - a.price)[0];
-  return { inn, out, profit: inn - out, ords, cakes, big, sales: sum(ords, o => o.price) };
+  const big = ords.slice().sort((a, b) => b.weight - a.weight || tot(b) - tot(a))[0];
+  return { inn, out, profit: inn - out, ords, cakes, big, sales: sum(ords, tot) };
 }
 
 /* ---------- ui state & helpers ---------- */
@@ -140,7 +141,7 @@ function pageOrders() {
   else list = list.filter(o => o.status === f).sort((a, b) => b.date.localeCompare(a.date));
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="ofilter" data-k="${k}">${l}</button>`;
   const html = `<div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
-  <div class="card">${list.length ? list.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small></div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(o.price)}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>`;
+  <div class="card">${list.length ? list.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small></div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>`;
   return { t: 'Orders', html, fab: 'neworder' };
 }
 
@@ -158,7 +159,7 @@ function pageOrder(id) {
   ${orderLinkCard(o)}
   <div class="card"><h3>Status</h3><div class="chips">${STATUS.map(s => `<button class="chip ${o.status === s ? 'on' : ''}" data-act="setstatus" data-id="${esc(o.id)}" data-k="${s}">${s}</button>`).join('')}</div>
     ${['delivered', 'cancelled'].includes(o.status) ? '' : `<div class="btns one"><button class="btn sec" data-act="calone" data-id="${esc(o.id)}">📅 Remind me in my calendar</button></div><div class="note">Alarms: 1 day before and 2 hours before. Only the customer name, cake and time go into the event. Your calendar app may sync it to your Google account.</div>`}</div>
-  <div class="card"><div class="row"><h3>Payments</h3><b>${inr(o.price)}</b></div>
+  <div class="card"><div class="row"><h3>Payments</h3><b>${inr(tot(o))}</b></div>
     ${o.pay.map(p => `<div class="item" data-act="delpay" data-id="${esc(o.id)}" data-k="${esc(p.id)}"><div><b class="in">+ ${inr(p.amt)}</b><small>${fdate(p.date)} · ${esc(p.method)}</small></div><small>tap to remove</small></div>`).join('') || '<div class="empty">No payment yet.</div>'}
     <div class="row"><span>Received ${inr(paid(o))}</span><b class="${bal(o) > 0 ? 'out' : 'in'}">${bal(o) > 0 ? 'Balance ' + inr(bal(o)) : 'Fully paid ✓'}</b></div>
     <div class="btns one"><button class="btn" data-act="addpay" data-id="${esc(o.id)}">+ Add payment received</button></div></div>
@@ -344,13 +345,14 @@ function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('
 
 /* ---------- forms & actions ---------- */
 function orderSheet(o) {
-  const c = o ? cust(o.custId) : { name: '', phone: '' }, v = o || { cake: '', details: '', weight: 1, price: '', date: today(), delivery: '', time: '17:00', address: '', msg: '', notes: '' };
+  const c = o ? cust(o.custId) : { name: '', phone: '' }, v = o || { cake: '', details: '', weight: 1, price: '', cc: '', cn: '', date: today(), delivery: '', time: '17:00', address: '', msg: '', notes: '' };
   openSheet(`<h2>${o ? 'Edit order' : 'New order'}</h2><form data-form="order" data-id="${o ? esc(o.id) : ''}">
     <label>Customer name</label><input name="cname" required list="custlist" maxlength="60" value="${esc(c.name)}"><datalist id="custlist">${DB.customers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
     <label>Phone (10 digits)</label><input name="cphone" inputmode="tel" maxlength="15" value="${esc(c.phone)}">
     <label>Cake</label><input name="cake" required list="cakelist" maxlength="60" value="${esc(v.cake)}"><datalist id="cakelist">${CAKES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     <label>Flavour / design details</label><input name="details" maxlength="160" value="${esc(v.details)}">
     <div class="grid2"><div><label>Weight (kg)</label><input type="number" name="weight" required min="0.25" step="0.25" value="${v.weight}"></div><div><label>Price (₹)</label><input type="number" name="price" required min="0" step="1" value="${v.price}"></div></div>
+    <div class="grid2"><div><label>Customization charges (₹)</label><input type="number" name="cc" min="0" step="1" value="${esc(v.cc || '')}"></div><div><label>Charges are for</label><input name="cn" maxlength="80" value="${esc(v.cn || '')}"></div></div>
     <div class="grid2"><div><label>Booked on</label><input type="date" name="date" required value="${esc(v.date)}"></div><div><label>Delivery date</label><input type="date" name="delivery" required value="${esc(v.delivery)}"></div></div>
     <label>Delivery time</label><input type="time" name="time" value="${esc(v.time)}">
     <label>Delivery address</label><input name="address" maxlength="160" value="${esc(v.address)}">
@@ -408,7 +410,7 @@ const forms = {
     if (num(d.weight) <= 0 || num(d.price) < 0) return toast('Check weight and price');
     let c = (phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === name.toLowerCase());
     if (!c) { c = { id: uid(), name, phone, address: d.address.trim() }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
-    const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim() };
+    const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), cc: Math.max(0, num(d.cc)), cn: String(d.cn || '').trim().slice(0, 80), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim() };
     if (id) { const eo = DB.orders.find(o => o.id === id); Object.assign(eo, base); if (eo.lock) eo.lock = false; }
     else { const o = { id: uid(), status: 'new', pay: [], ...base }; if (num(d.advance) > 0) o.pay.push({ id: uid(), date: today(), amt: num(d.advance), method: d.method }); DB.orders.push(o); }
     save(); closeSheet(); render(true); toast('Order saved');
@@ -416,7 +418,7 @@ const forms = {
   pay: d => { const o = DB.orders.find(x => x.id === $('form[data-form=pay]').dataset.id); if (num(d.amt) <= 0) return; o.pay.push({ id: uid(), date: d.date, amt: num(d.amt), method: d.method }); save(); closeSheet(); render(true); toast('Payment added'); },
   exp: d => { const id = $('form[data-form=exp]').dataset.id, e = { cat: d.cat, amt: num(d.amt), date: d.date, method: d.method, note: d.note.trim() }; if (e.amt <= 0) return; if (id) Object.assign(DB.expenses.find(x => x.id === id), e); else DB.expenses.push({ id: uid(), ...e }); save(); closeSheet(); render(true); },
   inv: d => {
-    const o = DB.orders.find(x => x.id === $('form[data-form=inv]').dataset.id), c = cust(o.custId), lines = [{ d: `${o.cake} ${o.weight} kg`, q: 1, r: o.price }];
+    const o = DB.orders.find(x => x.id === $('form[data-form=inv]').dataset.id), c = cust(o.custId), lines = [{ d: `${o.cake} ${o.weight} kg`, q: 1, r: o.price }]; if (num(o.cc) > 0) lines.push({ d: o.cn ? 'Customization: ' + o.cn : 'Customization charges', q: 1, r: num(o.cc) });
     if (num(d.del) > 0) lines.push({ d: 'Delivery charge', q: 1, r: num(d.del) });
     const yr = new Date().getFullYear(); DB.settings.invNo++;
     const inv = { id: uid(), no: `CC-${yr}-${String(DB.settings.invNo).padStart(4, '0')}`, orderId: o.id, date: today(), lines, discount: num(d.disc), taxPct: num(d.tax), cust: { name: c.name, phone: c.phone } };
@@ -617,14 +619,14 @@ async function ensureKey() {
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), j = await crypto.subtle.exportKey('jwk', kp.privateKey);
   S.sign = { d: j.d, x: j.x, y: j.y }; save(); return S.sign;
 }
-const canon = o => JSON.stringify([o.ref, o.rev, o.nm, o.ph, o.fl, o.wt, o.sh, o.ms, o.dt, o.tm, o.ad, o.nt, o.pr, 'final']);
+const canon = o => JSON.stringify([o.ref, o.rev, o.nm, o.ph, o.fl, o.wt, o.sh, o.ms, o.dt, o.tm, o.ad, o.nt, o.pr, o.cc, o.cn, 'final']);
 async function signOrder(p) {
   const j = DB.settings.sign, key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: j.x, y: j.y, d: j.d, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(canon(p))));
 }
 function orderPayload(o, st) {
   const c = cust(o.custId);
-  return { v: 1, ref: o.ref, st, rev: o.rev, nm: clip(c.name, 60), ph: clip(c.phone, 15), fl: clip(o.cake, 40), wt: num(o.weight) > 0 ? num(o.weight) : 1, sh: clip(o.shape, 24), ms: clip(o.msg, 60), dt: clip(o.delivery, 10), tm: clip(o.time, 5), ad: clip(o.address, 160), nt: clip(o.notes, 200), pr: Math.max(0, Math.round(num(o.price))) };
+  return { v: 1, ref: o.ref, st, rev: o.rev, nm: clip(c.name, 60), ph: clip(c.phone, 15), fl: clip(o.cake, 40), wt: num(o.weight) > 0 ? num(o.weight) : 1, sh: clip(o.shape, 24), ms: clip(o.msg, 60), dt: clip(o.delivery, 10), tm: clip(o.time, 5), ad: clip(o.address, 160), nt: clip(o.notes, 200), pr: Math.max(0, Math.round(num(o.price))), cc: Math.max(0, Math.round(num(o.cc))), cn: clip(o.cn, 80) };
 }
 function orderLinkCard(o) {
   const st = !o.ref ? 'Not sent to the customer yet' : `Order ${esc(o.ref)} · version ${o.rev || 0} · ${o.lock ? '🔒 Final, locked for the customer' : 'Draft, you and the customer can both change it'}`;
@@ -665,7 +667,7 @@ acts.olsend = async d => {
     const k = await ensureKey(); if (!o.ref) o.ref = newRef(); o.rev = (o.rev || 0) + 1;
     const p = orderPayload(o, fin ? 'final' : 'draft'); if (fin) { p.sig = await signOrder(p); o.lock = true; if (o.status === 'new') o.status = 'confirmed'; } else o.lock = false;
     save(); render(true);
-    const link = orderBase() + '#c=' + b64u(menuCfg(k)) + '&o=' + b64u(p), line = `${o.cake}, ${o.weight} kg · ${fdate(o.delivery)}${o.time ? ' ' + ftime(o.time) : ''}${o.price ? ' · ₹' + Math.round(num(o.price)) : ''}`;
+    const link = orderBase() + '#c=' + b64u(menuCfg(k)) + '&o=' + b64u(p), line = `${o.cake}, ${o.weight} kg · ${fdate(o.delivery)}${o.time ? ' ' + ftime(o.time) : ''}${tot(o) ? ' · ₹' + Math.round(tot(o)) : ''}`;
     const msg = fin ? `Hi ${c.name}, your cake order ${o.ref} is confirmed (final).\n${line}\nSee it here:\n${link}` : `Hi ${c.name}, here is your cake order ${o.ref} (version ${o.rev}, not final).\n${line}\nPlease check it. You can change it and send it back:\n${link}`;
     shareSheet(fin ? 'Order is final' : 'Send to customer', fin ? 'The customer can see this order but cannot change it.' : 'The customer can check it and change it.', msg, c.phone);
   } catch (e) { toast('Could not make the link on this phone'); }
@@ -685,8 +687,8 @@ forms.olpaste = d => {
   const phone = f.ph; let c = o ? DB.customers.find(x => x.id === o.custId) : ((phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === f.nm.toLowerCase()));
   if (!c) { c = { id: uid(), name: f.nm, phone, address: f.ad }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
   const base = { custId: c.id, cake: f.fl, shape: f.sh, weight: f.wt, delivery: f.dt, time: f.tm || '17:00', address: f.ad, msg: f.ms, notes: f.nt, ref: f.ref, rev: f.rev, lock: false };
-  if (o) Object.assign(o, base); else { o = { id: uid(), status: 'new', pay: [], details: '', price: f.pr, date: today(), ...base }; DB.orders.push(o); }
-  save(); closeSheet(); location.hash = '#/order/' + o.id; render(); toast(o.rev > 1 ? 'Order updated from the customer' : 'Order added. Check the price.');
+  if (o) Object.assign(o, base); else { o = { id: uid(), status: 'new', pay: [], details: '', price: 0, cc: 0, cn: '', date: today(), ...base }; DB.orders.push(o); }
+  save(); closeSheet(); location.hash = '#/order/' + o.id; render(); toast(o.rev > 1 ? 'Order updated from the customer' : 'Order added. Add the price and any customization charges.');
 };
 
 /* ---------- events ---------- */

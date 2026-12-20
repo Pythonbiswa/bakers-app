@@ -30,9 +30,9 @@ function cleanCfg(c) {
 function cleanOrd(o) {
   if (!o || o.v !== 1) return null;
   const ref = str(o.ref, 8); if (!/^CC-[A-Z0-9]{4,6}$/.test(ref)) return null;
-  return { v: 1, ref, st: o.st === 'final' ? 'final' : 'draft', rev: Math.max(0, Math.min(999, Math.round(+o.rev || 0))), nm: str(o.nm, 60), ph: str(o.ph, 15), fl: str(o.fl, 40), wt: +o.wt > 0 ? +o.wt : 1, sh: str(o.sh, 24), ms: str(o.ms, 60), dt: str(o.dt, 10), tm: str(o.tm, 5), ad: str(o.ad, 160), nt: str(o.nt, 200), pr: Math.max(0, Math.round(+o.pr || 0)), sig: str(o.sig, 100) };
+  return { v: 1, ref, st: o.st === 'final' ? 'final' : 'draft', rev: Math.max(0, Math.min(999, Math.round(+o.rev || 0))), nm: str(o.nm, 60), ph: str(o.ph, 15), fl: str(o.fl, 40), wt: +o.wt > 0 ? +o.wt : 1, sh: str(o.sh, 24), ms: str(o.ms, 60), dt: str(o.dt, 10), tm: str(o.tm, 5), ad: str(o.ad, 160), nt: str(o.nt, 200), pr: Math.max(0, Math.round(+o.pr || 0)), cc: Math.max(0, Math.round(+o.cc || 0)), cn: str(o.cn, 80), sig: str(o.sig, 100) };
 }
-const canon = o => JSON.stringify([o.ref, o.rev, o.nm, o.ph, o.fl, o.wt, o.sh, o.ms, o.dt, o.tm, o.ad, o.nt, o.pr, 'final']);
+const canon = o => JSON.stringify([o.ref, o.rev, o.nm, o.ph, o.fl, o.wt, o.sh, o.ms, o.dt, o.tm, o.ad, o.nt, o.pr, o.cc, o.cn, 'final']);
 async function verify(o, pub) {
   try {
     if (!o.sig) return false;
@@ -71,7 +71,7 @@ function showFinal() {
   m.replaceChildren(
     T('div', { class: 'banner ok', text: 'Confirmed by ' + c.shop + '. This order is final and cannot be changed here.' }),
     T('div', { class: 'card' }, T('h3', { text: 'Order ' + o.ref + ' · version ' + o.rev }),
-      T('dl', { class: 'kv' }, row('Name', o.nm), row('Cake', o.fl + ', ' + o.wt + ' kg' + (o.sh ? ', ' + o.sh : '')), o.ms ? row('Message on cake', o.ms) : [], row('Delivery', nice(o.dt) + (o.tm ? ' at ' + clock(o.tm) : '')), o.ad ? row('Address', o.ad) : [], o.nt ? row('Notes', o.nt) : [], o.pr ? row('Price', inr(o.pr)) : [])),
+      T('dl', { class: 'kv' }, row('Name', o.nm), row('Cake', o.fl + ', ' + o.wt + ' kg' + (o.sh ? ', ' + o.sh : '')), o.ms ? row('Message on cake', o.ms) : [], row('Delivery', nice(o.dt) + (o.tm ? ' at ' + clock(o.tm) : '')), o.ad ? row('Address', o.ad) : [], o.nt ? row('Notes', o.nt) : [], o.pr ? row('Cake price', inr(o.pr)) : [], o.cc ? row('Customization charges', inr(o.cc) + (o.cn ? ' (' + o.cn + ')' : '')) : [], (o.pr || o.cc) ? row('Total', inr(o.pr + o.cc)) : [])),
     T('button', { class: 'btn wa', type: 'button', text: 'Message ' + c.shop + ' on WhatsApp', onclick: () => { location.href = waUrl(c.wa, 'Hi, this is ' + (o.nm || 'a customer') + '. I confirm cake order ' + o.ref + '. Thank you!'); } }),
     T('p', { class: 'fine', text: 'To change anything, message the shop. Only the shop can reopen a confirmed order.' }));
 }
@@ -83,11 +83,9 @@ function showForm(finalBad) {
   const sel = (id, opts, val) => { if (val && !opts.some(x => String(x.v) === String(val))) opts = [{ v: val, t: String(val) + (id === 'wt' ? ' kg' : '') }, ...opts]; const s = T('select', { id }); opts.forEach(x => { const op = T('option', { value: x.v, text: x.t }); if (String(x.v) === String(val)) op.selected = true; s.append(op); }); return s; };
   const fl = sel('fl', c.fl.map(x => ({ v: x.n, t: x.n + (x.p ? ' · from ' + inr(x.p) + '/kg' : '') })), o.fl), wt = sel('wt', c.wt.map(x => ({ v: x, t: x + ' kg' })), o.wt || c.wt[0]);
   const sh = c.sh.length ? sel('sh', c.sh.map(x => ({ v: x, t: x })), o.sh) : null;
-  const err = T('p', { class: 'err', id: 'err', role: 'alert' }), est = T('div', { class: 'est', id: 'est' });
+  const err = T('p', { class: 'err', id: 'err', role: 'alert' });
   const f = { nm: inp('nm', 'text', o.nm, { maxlength: 60, autocomplete: 'name' }), ph: inp('ph', 'tel', o.ph, { maxlength: 15, inputmode: 'tel', autocomplete: 'tel' }), ms: inp('ms', 'text', o.ms, { maxlength: 60 }), dt: inp('dt', 'date', o.dt, { min: iso(min) }), tm: inp('tm', 'time', o.tm || '17:00'), ad: inp('ad', 'text', o.ad, { maxlength: 160 }), nt: T('textarea', { id: 'nt', rows: 3, maxlength: 200 }) };
   f.nt.value = o.nt || '';
-  const price = () => { const p = (c.fl.find(x => x.n === fl.value) || {}).p || 0, k = +wt.value; est.textContent = p ? 'Estimated price: ' + inr(p * k) + ' (the shop confirms the final price)' : 'The shop will confirm the price.'; };
-  fl.addEventListener('change', price); wt.addEventListener('change', price); price();
   const send = () => {
     const nm = str(f.nm.value, 60), ph = str(f.ph.value, 15).replace(/[^\d+ ]/g, ''), dt = f.dt.value, digits = ph.replace(/\D/g, '');
     if (!nm) return (err.textContent = 'Enter your name');
@@ -95,16 +93,16 @@ function showForm(finalBad) {
     if (!dt) return (err.textContent = 'Choose a delivery date');
     if (dt < iso(min)) return (err.textContent = c.lead ? 'The shop needs at least ' + c.lead + ' day' + (c.lead > 1 ? 's' : '') + ' notice. Choose a later date.' : 'Choose a date from today');
     err.textContent = '';
-    const p = (c.fl.find(x => x.n === fl.value) || {}).p || 0;
-    const pay = { v: 1, ref: o.ref || refId(), st: 'draft', rev: (o.rev || 0) + 1, nm, ph, fl: fl.value, wt: +wt.value, sh: sh ? sh.value : '', ms: str(f.ms.value, 60), dt, tm: f.tm.value, ad: str(f.ad.value, 160), nt: str(f.nt.value, 200), pr: Math.round(p * +wt.value) };
+    const pay = { v: 1, ref: o.ref || refId(), st: 'draft', rev: (o.rev || 0) + 1, nm, ph, fl: fl.value, wt: +wt.value, sh: sh ? sh.value : '', ms: str(f.ms.value, 60), dt, tm: f.tm.value, ad: str(f.ad.value, 160), nt: str(f.nt.value, 200), pr: o.pr || 0, cc: o.cc || 0, cn: o.cn || '' };
     const link = self() + '#c=' + hp.get('c') + '&o=' + enc(pay);
-    const lines = ['*Cake order ' + pay.ref + '* (version ' + pay.rev + ', not final)', 'Name: ' + nm, 'Cake: ' + pay.fl + ', ' + pay.wt + ' kg' + (pay.sh ? ', ' + pay.sh : ''), pay.ms && 'Message on cake: ' + pay.ms, 'Delivery: ' + nice(dt) + (pay.tm ? ' at ' + clock(pay.tm) : ''), pay.ad && 'Address: ' + pay.ad, pay.nt && 'Notes: ' + pay.nt, pay.pr && 'Estimated price: ' + inr(pay.pr), '', 'I will send my reference photo in this chat.', 'Check or change this order: ' + link].filter(x => x !== '' ? !!x : true);
+    const lines = ['*Cake order ' + pay.ref + '* (version ' + pay.rev + ', not final)', 'Name: ' + nm, 'Cake: ' + pay.fl + ', ' + pay.wt + ' kg' + (pay.sh ? ', ' + pay.sh : ''), pay.ms && 'Message on cake: ' + pay.ms, 'Delivery: ' + nice(dt) + (pay.tm ? ' at ' + clock(pay.tm) : ''), pay.ad && 'Address: ' + pay.ad, pay.nt && 'Notes: ' + pay.nt, '', 'I will send my reference photo in this chat.', 'Check or change this order: ' + link].filter(x => x !== '' ? !!x : true);
     location.href = waUrl(c.wa, lines.join('\n'));
   };
   m.replaceChildren(
     finalBad ? T('div', { class: 'banner warn', text: 'This order was changed after ' + c.shop + ' confirmed it, so it is not confirmed. Ask the shop to send the confirmed link again.' }) : (o.ref ? T('div', { class: 'banner info', text: 'Order ' + o.ref + ' is still open. You and ' + c.shop + ' can both change it until the shop confirms it.' }) : T('div', { class: 'banner info', text: 'Fill in your cake. You will send it to ' + c.shop + ' on WhatsApp. They can change it, and you can too, until they confirm it.' })),
     T('div', { class: 'card' }, T('h3', { text: 'Your cake' }),
-      mk('fl', 'Flavour', fl), mk('wt', 'Weight', wt), sh ? mk('sh', 'Shape', sh) : [], mk('ms', 'Message on the cake', f.ms), est),
+      mk('fl', 'Flavour', fl), mk('wt', 'Weight', wt), sh ? mk('sh', 'Shape', sh) : [], mk('ms', 'Message on the cake', f.ms)),
+    T('div', { class: 'card' }, T('h3', { text: 'Customization charges' }), o.cc ? T('div', { class: 'est', text: inr(o.cc) + (o.cn ? ' · ' + o.cn : '') }) : T('div', { class: 'est', text: 'To be confirmed by ' + c.shop }), T('p', { class: 'fine', text: 'Extra charges for design, toppers, photo print and other changes. ' + c.shop + ' adds them after seeing your ideas. You cannot edit this.' })),
     T('div', { class: 'card' }, T('h3', { text: 'Delivery and contact' }),
       mk('nm', 'Your name', f.nm), mk('ph', 'Your phone (optional)', f.ph), T('div', { class: 'grid2' }, T('div', null, mk('dt', 'Delivery date', f.dt)), T('div', null, mk('tm', 'Time', f.tm))), mk('ad', 'Delivery address', f.ad), mk('nt', 'Notes and design ideas', f.nt)),
     err,
