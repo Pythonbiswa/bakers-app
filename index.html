@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Security: nothing but our own files may run. Only googleapis.com (YouTube trends, optional) may be contacted. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self' https://www.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#7a2fc0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<title>CreamyCheers Baker</title>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet" class="sheet hide"></div>
+<div id="lock" class="lock hide"></div>
+<div id="splash" class="splash" role="dialog" aria-label="CreamyCheers"><span></span><button class="btn" type="button">Open CreamyCheers</button></div>
+<div id="toast" class="toast hide" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

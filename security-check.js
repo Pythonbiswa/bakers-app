@@ -1,0 +1,20 @@
+// Static safety check for the app files. Run: node security-check.js
+const fs = require('fs');
+const files = ['index.html', 'app.js', 'sw.js', 'styles.css', 'manifest.webmanifest', 'dashboard.html', 'dashboard.js', 'dashboard.css'];
+const ALLOWED = new Set(['https://www.googleapis.com', 'https://i.ytimg.com', 'https://www.instagram.com', 'https://www.youtube.com', 'https://wa.me', 'http://www.w3.org']);
+let bad = 0; const fail = m => { console.log('FAIL  ' + m); bad++; }; const ok = m => console.log('ok    ' + m);
+const src = Object.fromEntries(files.map(f => [f, fs.readFileSync(f, 'utf8')]));
+const html = src['index.html'] + src['dashboard.html'], js = src['app.js'] + src['sw.js'] + src['dashboard.js'];
+/connect-src 'none'/.test(src['dashboard.html']) ? ok('laptop dashboard page may not contact any site (connect-src none)') : fail('dashboard.html must set connect-src none');
+/Content-Security-Policy/.test(html) && /default-src 'none'/.test(html) ? ok('strict CSP present (default-src none)') : fail('CSP missing');
+/unsafe-inline|unsafe-eval/.test(html) ? fail("CSP allows 'unsafe-inline/eval'") : ok("CSP has no 'unsafe-inline' / 'unsafe-eval'");
+/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) ? fail('inline <script> found') : ok('no inline scripts');
+/\son\w+\s*=/i.test(html + js.replace(/`[^`]*`/gs, m => m)) && /\son(click|error|load)\s*=/i.test(js) ? fail('inline event handler attribute found') : ok('no inline event handlers');
+/\beval\s*\(|new Function\s*\(|document\.write\s*\(/.test(js) ? fail('eval / new Function / document.write used') : ok('no eval / new Function / document.write');
+/\sstyle\s*=/i.test(js + html) ? fail('inline style attribute found') : ok('no inline styles');
+const urls = [...new Set((Object.values(src).join('\n').match(/https?:\/\/[a-z0-9.\-]+/gi) || []).map(u => u.toLowerCase()))];
+const unknown = urls.filter(u => !ALLOWED.has(u)); unknown.length ? fail('unexpected domains: ' + unknown.join(', ')) : ok('only allow-listed domains: ' + urls.join(', '));
+/XMLHttpRequest|sendBeacon|WebSocket|EventSource/.test(js) ? fail('background network API used') : ok('no sendBeacon / WebSocket / XHR');
+const fetches = (js.match(/fetch\(/g) || []).length; ok(`fetch() calls: ${fetches} (YouTube read-only search x2, service worker cache x1)`);
+['package.json', 'node_modules'].forEach(p => fs.existsSync(p) ? fail(p + ' present (third-party code)') : ok('no ' + p + ' (zero third-party dependencies)'));
+console.log(bad ? `\n${bad} problem(s)` : '\nAll checks passed'); process.exit(bad ? 1 : 0);

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Security: only our own files may run, and this page may not contact any other site at all. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#7a2fc0">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="dashboard.css">
+<title>CreamyCheers Analytics</title>
+</head>
+<body>
+<header class="top">
+  <img src="icon.svg" alt="" class="lg">
+  <div><h1>CreamyCheers · Analytics</h1><small id="sub">Open a backup file to see your dashboard</small></div>
+  <div class="acts hide" id="hdr"><button class="btn sec" data-act="print" type="button">Print</button><button class="btn sec" data-act="again" type="button">Open another file</button></div>
+</header>
+<main>
+  <section class="card land" id="land">
+    <h2>Open your backup file</h2>
+    <p>On your phone go to <b>Tools → Settings &amp; security → Export backup</b>. Send the file to this laptop, then choose it below or drop it on this page.</p>
+    <input type="file" id="f" accept=".json,application/json" aria-label="Backup file">
+    <form id="pwf" class="hide" data-form="pw"><label for="pw">Backup password</label><input type="password" id="pw" name="pw" autocomplete="off" maxlength="60"><button class="btn" type="submit">Unlock</button></form>
+    <p id="msg" role="alert" class="err"></p>
+    <p class="note">🔒 The file is read inside this browser tab only. Nothing is uploaded, nothing is saved on this laptop, and this page is not allowed to contact any website. Closing the tab clears it.</p>
+  </section>
+  <div id="dash" class="hide"></div>
+</main>
+<script src="dashboard.js"></script>
+</body>
+</html>
