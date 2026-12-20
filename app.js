@@ -67,7 +67,8 @@ function seed(d) {
 
 /* ---------- maths ---------- */
 const paid = o => sum(o.pay, p => p.amt);
-const tot = o => num(o.price) + num(o.cc);
+const isPickup = a => /yashone\s*infinit(?:ee|y)/i.test(a || '');
+const tot = o => num(o.price) + num(o.cc) + (isPickup(o.address) ? 0 : num(o.dc));
 const bal = o => tot(o) - paid(o);
 const live = o => o.status !== 'cancelled';
 const cust = id => DB.customers.find(c => c.id === id) || { id: '', name: 'Unknown', phone: '', address: '' };
@@ -345,7 +346,7 @@ function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('
 
 /* ---------- forms & actions ---------- */
 function orderSheet(o) {
-  const c = o ? cust(o.custId) : { name: '', phone: '' }, v = o || { cake: '', details: '', weight: 1, price: '', cc: '', cn: '', date: today(), delivery: '', time: '17:00', address: '', msg: '', notes: '' };
+  const c = o ? cust(o.custId) : { name: '', phone: '' }, v = o || { cake: '', details: '', weight: 1, price: '', cc: '', cn: '', dc: '', date: today(), delivery: '', time: '17:00', address: '', msg: '', notes: '' };
   openSheet(`<h2>${o ? 'Edit order' : 'New order'}</h2><form data-form="order" data-id="${o ? esc(o.id) : ''}">
     <label>Customer name</label><input name="cname" required list="custlist" maxlength="60" value="${esc(c.name)}"><datalist id="custlist">${DB.customers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
     <label>Phone (10 digits)</label><input name="cphone" inputmode="tel" maxlength="15" value="${esc(c.phone)}">
@@ -353,6 +354,7 @@ function orderSheet(o) {
     <label>Flavour / design details</label><input name="details" maxlength="160" value="${esc(v.details)}">
     <div class="grid2"><div><label>Weight (kg)</label><input type="number" name="weight" required min="0.25" step="0.25" value="${v.weight}"></div><div><label>Price (₹)</label><input type="number" name="price" required min="0" step="1" value="${v.price}"></div></div>
     <div class="grid2"><div><label>Customization charges (₹)</label><input type="number" name="cc" min="0" step="1" value="${esc(v.cc || '')}"></div><div><label>Charges are for</label><input name="cn" maxlength="80" value="${esc(v.cn || '')}"></div></div>
+    <label>Delivery charge (₹, none for Yashone Infinitee home pickup)</label><input type="number" name="dc" min="0" step="1" value="${esc(v.dc || '')}">
     <div class="grid2"><div><label>Booked on</label><input type="date" name="date" required value="${esc(v.date)}"></div><div><label>Delivery date</label><input type="date" name="delivery" required value="${esc(v.delivery)}"></div></div>
     <label>Delivery time</label><input type="time" name="time" value="${esc(v.time)}">
     <label>Delivery address</label><input name="address" maxlength="160" value="${esc(v.address)}">
@@ -378,7 +380,7 @@ const acts = {
   delorder2: d => { pdel(orderPhotoIds(DB.orders.find(o => o.id === d.id) || {})); DB.orders = DB.orders.filter(o => o.id !== d.id); DB.invoices = DB.invoices.filter(i => i.orderId !== d.id); save(); location.hash = '#/orders'; },
   newexp: () => expSheet(null), editexp: d => expSheet(DB.expenses.find(e => e.id === d.id)),
   delexp: d => { DB.expenses = DB.expenses.filter(e => e.id !== d.id); save(); closeSheet(); render(true); },
-  mkinv: d => { const o = DB.orders.find(x => x.id === d.id); openSheet(`<h2>Create invoice</h2><form data-form="inv" data-id="${esc(o.id)}"><div class="grid2"><div><label>Delivery charge (₹)</label><input type="number" name="del" min="0" value="0"></div><div><label>Discount (₹)</label><input type="number" name="disc" min="0" value="0"></div></div><label>Tax (%)</label><input type="number" name="tax" min="0" max="28" step="0.5" value="${DB.settings.gst}"><div class="btns"><button class="btn" type="submit">Create</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`); },
+  mkinv: d => { const o = DB.orders.find(x => x.id === d.id); openSheet(`<h2>Create invoice</h2><form data-form="inv" data-id="${esc(o.id)}"><div class="grid2"><div><label>Delivery charge (₹)</label><input type="number" name="del" min="0" value="${isPickup(o.address) ? 0 : num(o.dc)}"></div><div><label>Discount (₹)</label><input type="number" name="disc" min="0" value="0"></div></div><label>Tax (%)</label><input type="number" name="tax" min="0" max="28" step="0.5" value="${DB.settings.gst}"><div class="btns"><button class="btn" type="submit">Create</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`); },
   printinv: () => window.print(),
   shareinv: async () => { try { if (navigator.share) await navigator.share({ title: ui.shareNo, text: ui.shareText }); else { await navigator.clipboard.writeText(ui.shareText); toast('Invoice text copied'); } } catch (e) { /* cancelled */ } },
   delinv: d => { DB.invoices = DB.invoices.filter(i => i.id !== d.id); save(); location.hash = '#/invoices'; },
@@ -410,7 +412,7 @@ const forms = {
     if (num(d.weight) <= 0 || num(d.price) < 0) return toast('Check weight and price');
     let c = (phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === name.toLowerCase());
     if (!c) { c = { id: uid(), name, phone, address: d.address.trim() }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
-    const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), cc: Math.max(0, num(d.cc)), cn: String(d.cn || '').trim().slice(0, 80), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim() };
+    const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), cc: Math.max(0, num(d.cc)), cn: String(d.cn || '').trim().slice(0, 80), dc: isPickup(d.address) ? 0 : Math.max(0, num(d.dc)), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim() };
     if (id) { const eo = DB.orders.find(o => o.id === id); Object.assign(eo, base); if (eo.lock) eo.lock = false; }
     else { const o = { id: uid(), status: 'new', pay: [], ...base }; if (num(d.advance) > 0) o.pay.push({ id: uid(), date: today(), amt: num(d.advance), method: d.method }); DB.orders.push(o); }
     save(); closeSheet(); render(true); toast('Order saved');
@@ -605,7 +607,8 @@ forms.ref = async (d, f) => {
 const b64u = o => btoa(String.fromCharCode(...(o instanceof ArrayBuffer ? new Uint8Array(o) : new TextEncoder().encode(JSON.stringify(o))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
 const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
-const orderBase = () => new URL('order.html', location.href).href.split('#')[0];
+const ORDER_URL = 'https://pythonbiswa.github.io/whatsapp-cake-order/';
+const orderBase = () => { const u = String(DB.settings.orderUrl || ORDER_URL).trim(); return /^https:\/\/[^\s#]+$/.test(u) ? u : ORDER_URL; };
 const newRef = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(4)); return 'CC-' + [...r].map(x => a[x % a.length]).join(''); };
 const DEF_MENU = { fl: 'Chocolate Truffle, 700\nBlack Forest, 650\nRed Velvet, 750\nButterscotch, 650\nPineapple, 600\nFresh Fruit, 800', wt: '0.5, 1, 1.5, 2, 3', sh: 'Round, Heart, Square', lead: 2 };
 const menuOf = () => ({ ...DEF_MENU, ...(DB.settings.menu || {}) });
@@ -619,14 +622,14 @@ async function ensureKey() {
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), j = await crypto.subtle.exportKey('jwk', kp.privateKey);
   S.sign = { d: j.d, x: j.x, y: j.y }; save(); return S.sign;
 }
-const canon = o => JSON.stringify([o.ref, o.rev, o.nm, o.ph, o.fl, o.wt, o.sh, o.ms, o.dt, o.tm, o.ad, o.nt, o.pr, o.cc, o.cn, 'final']);
+const canon = o => JSON.stringify([o.ref, o.rev, o.nm, o.ph, o.fl, o.wt, o.sh, o.ms, o.dt, o.tm, o.ad, o.nt, o.pr, o.cc, o.cn, o.dc, 'final']);
 async function signOrder(p) {
   const j = DB.settings.sign, key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: j.x, y: j.y, d: j.d, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(canon(p))));
 }
 function orderPayload(o, st) {
   const c = cust(o.custId);
-  return { v: 1, ref: o.ref, st, rev: o.rev, nm: clip(c.name, 60), ph: clip(c.phone, 15), fl: clip(o.cake, 40), wt: num(o.weight) > 0 ? num(o.weight) : 1, sh: clip(o.shape, 24), ms: clip(o.msg, 60), dt: clip(o.delivery, 10), tm: clip(o.time, 5), ad: clip(o.address, 160), nt: clip(o.notes, 200), pr: Math.max(0, Math.round(num(o.price))), cc: Math.max(0, Math.round(num(o.cc))), cn: clip(o.cn, 80) };
+  return { v: 1, ref: o.ref, st, rev: o.rev, nm: clip(c.name, 60), ph: clip(c.phone, 15), fl: clip(o.cake, 40), wt: num(o.weight) > 0 ? num(o.weight) : 1, sh: clip(o.shape, 24), ms: clip(o.msg, 60), dt: clip(o.delivery, 10), tm: clip(o.time, 5), ad: clip(o.address, 160), nt: clip(o.notes, 200), pr: Math.max(0, Math.round(num(o.price))), cc: Math.max(0, Math.round(num(o.cc))), cn: clip(o.cn, 80), dc: isPickup(o.address) ? 0 : Math.max(0, Math.round(num(o.dc))) };
 }
 function orderLinkCard(o) {
   const st = !o.ref ? 'Not sent to the customer yet' : `Order ${esc(o.ref)} · version ${o.rev || 0} · ${o.lock ? '🔒 Final, locked for the customer' : 'Draft, you and the customer can both change it'}`;
@@ -638,6 +641,7 @@ function pageOrderLink() {
   const m = menuOf(), S = DB.settings;
   const html = `<div class="card"><h3>Your cake menu</h3><p class="note">Customers get a link to a form with this menu. They fill it in and send it to you on WhatsApp. Nothing is stored on any server.</p>
     <form data-form="menu"><label>Flavours (one per line: name, price per kg)</label><textarea name="fl" rows="7" maxlength="1500">${esc(m.fl)}</textarea>
+    <label>Customer page address (the separate order form site)</label><input name="ourl" maxlength="200" value="${esc(S.orderUrl || ORDER_URL)}">
     <div class="grid2"><div><label>Weights in kg (commas)</label><input name="wt" maxlength="80" value="${esc(m.wt)}"></div><div><label>Shapes (commas)</label><input name="sh" maxlength="120" value="${esc(m.sh)}"></div></div>
     <label>Days of notice you need</label><input type="number" name="lead" min="0" max="30" step="1" value="${esc(m.lead)}">
     ${S.phone ? '' : '<div class="note warn">Add your shop phone in Settings first. Customers send their order to that WhatsApp number.</div>'}
@@ -648,7 +652,8 @@ function pageOrderLink() {
 }
 forms.menu = d => {
   DB.settings.menu = { fl: String(d.fl).replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').slice(0, 1500), wt: clip(d.wt, 80), sh: clip(d.sh, 120), lead: Math.max(0, Math.min(30, Math.round(num(d.lead)))) };
-  save(); toast('Menu saved');
+  const u = String(d.ourl || '').trim(); if (u && !/^https:\/\/[^\s#]+$/.test(u)) return toast('The page address must start with https://');
+  DB.settings.orderUrl = u === ORDER_URL ? '' : u; save(); toast('Menu saved');
 };
 function shareSheet(title, note, msg, phone) {
   const href = 'https://wa.me/' + (phone ? esc(waNum(phone)) : '') + '?text=' + encodeURIComponent(msg);
@@ -687,7 +692,7 @@ forms.olpaste = d => {
   const phone = f.ph; let c = o ? DB.customers.find(x => x.id === o.custId) : ((phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === f.nm.toLowerCase()));
   if (!c) { c = { id: uid(), name: f.nm, phone, address: f.ad }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
   const base = { custId: c.id, cake: f.fl, shape: f.sh, weight: f.wt, delivery: f.dt, time: f.tm || '17:00', address: f.ad, msg: f.ms, notes: f.nt, ref: f.ref, rev: f.rev, lock: false };
-  if (o) Object.assign(o, base); else { o = { id: uid(), status: 'new', pay: [], details: '', price: 0, cc: 0, cn: '', date: today(), ...base }; DB.orders.push(o); }
+  if (o) Object.assign(o, base); else { o = { id: uid(), status: 'new', pay: [], details: '', price: 0, cc: 0, cn: '', dc: 0, date: today(), ...base }; DB.orders.push(o); }
   save(); closeSheet(); location.hash = '#/order/' + o.id; render(); toast(o.rev > 1 ? 'Order updated from the customer' : 'Order added. Add the price and any customization charges.');
 };
 

@@ -1,12 +1,10 @@
 // Static safety check for the app files. Run: node security-check.js
 const fs = require('fs');
-const files = ['index.html', 'app.js', 'sw.js', 'styles.css', 'manifest.webmanifest', 'dashboard.html', 'dashboard.js', 'dashboard.css', 'order.html', 'order.js', 'order.css'];
-const ALLOWED = new Set(['https://www.googleapis.com', 'https://i.ytimg.com', 'https://www.instagram.com', 'https://www.youtube.com', 'https://wa.me', 'http://www.w3.org']);
+const files = ['index.html', 'app.js', 'sw.js', 'styles.css', 'manifest.webmanifest', 'dashboard.html', 'dashboard.js', 'dashboard.css'];
+const ALLOWED = new Set(['https://www.googleapis.com', 'https://i.ytimg.com', 'https://www.instagram.com', 'https://www.youtube.com', 'https://wa.me', 'https://pythonbiswa.github.io', 'http://www.w3.org']);
 let bad = 0; const fail = m => { console.log('FAIL  ' + m); bad++; }; const ok = m => console.log('ok    ' + m);
 const src = Object.fromEntries(files.map(f => [f, fs.readFileSync(f, 'utf8')]));
-const html = src['index.html'] + src['dashboard.html'] + src['order.html'], js = src['app.js'] + src['sw.js'] + src['dashboard.js'] + src['order.js'];
-/connect-src 'none'/.test(src['order.html']) ? ok('customer order page may not contact any site (connect-src none)') : fail('order.html must set connect-src none');
-/localStorage|sessionStorage|indexedDB|document\.cookie/.test(src['order.js']) ? fail('customer order page stores data') : ok('customer order page stores nothing');
+const html = src['index.html'] + src['dashboard.html'], js = src['app.js'] + src['sw.js'] + src['dashboard.js'];
 /connect-src 'none'/.test(src['dashboard.html']) ? ok('laptop dashboard page may not contact any site (connect-src none)') : fail('dashboard.html must set connect-src none');
 /Content-Security-Policy/.test(html) && /default-src 'none'/.test(html) ? ok('strict CSP present (default-src none)') : fail('CSP missing');
 /unsafe-inline|unsafe-eval/.test(html) ? fail("CSP allows 'unsafe-inline/eval'") : ok("CSP has no 'unsafe-inline' / 'unsafe-eval'");
