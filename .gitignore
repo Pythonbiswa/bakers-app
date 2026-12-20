@@ -1,0 +1,12 @@
+# Never commit real data. Monthly backups, photo files and exports stay on your phone and laptop.
+creamycheers_*.json
+cc-baker-backup-*.json
+*_photos.json
+*.dat
+*.csv
+backups/
+# local-only folders and secrets
+.env
+node_modules/
+dev/
+test/
