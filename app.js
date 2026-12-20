@@ -689,7 +689,8 @@ forms.olpaste = d => {
   let o = DB.orders.find(x => x.ref === f.ref);
   if (o && o.lock) return toast('That order is final. Reopen it first if the customer wants a change.');
   if (o && f.rev <= (o.rev || 0)) return toast('That is an older version of the order');
-  const phone = f.ph; let c = o ? DB.customers.find(x => x.id === o.custId) : ((phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === f.nm.toLowerCase()));
+  const phone = f.ph, dg = p => String(p || '').replace(/\D/g, '').slice(-10), pd = dg(phone);
+  let c = o ? DB.customers.find(x => x.id === o.custId) : ((pd.length === 10 && DB.customers.find(x => dg(x.phone) === pd)) || DB.customers.find(x => x.name.toLowerCase() === f.nm.toLowerCase() && (!pd || !dg(x.phone) || dg(x.phone) === pd)));
   if (!c) { c = { id: uid(), name: f.nm, phone, address: f.ad }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
   const base = { custId: c.id, cake: f.fl, shape: f.sh, weight: f.wt, delivery: f.dt, time: f.tm || '17:00', address: f.ad, msg: f.ms, notes: f.nt, ref: f.ref, rev: f.rev, lock: false };
   if (o) Object.assign(o, base); else { o = { id: uid(), status: 'new', pay: [], details: '', price: 0, cc: 0, cn: '', dc: 0, date: today(), ...base }; DB.orders.push(o); }
