@@ -973,17 +973,23 @@ function readTable(text) {
   return rows;
 }
 async function readXlsx(blob) {
-  const z = await readZip(blob, /^(sheet\d+|sharedStrings)\.xml$/i), xml = async f => new DOMParser().parseFromString(await (await f.get()).text(), 'application/xml'), tags = (n, t) => [...n.getElementsByTagNameNS('*', t)];
+  const z = await readZip(blob, /^(sheet\d+|sharedStrings|workbook)\.xml$|^workbook\.xml\.rels$/i), xml = async f => new DOMParser().parseFromString(await (await f.get()).text(), 'application/xml'), tags = (n, t) => [...n.getElementsByTagNameNS('*', t)];
   const words = n => tags(n, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('');
   const sf = z.find(f => /shared/i.test(f.name)), shared = sf ? tags(await xml(sf), 'si').map(words) : [];
-  const sheet = z.filter(f => /^sheet/i.test(f.name)).sort((a, b) => parseInt(a.name.slice(5), 10) - parseInt(b.name.slice(5), 10))[0]; if (!sheet) throw new Error('sheet');
+  /* every visible sheet, in the order Excel shows them, for example one for each year */
+  const files = z.filter(f => /^sheet/i.test(f.name)).sort((a, b) => parseInt(a.name.slice(5), 10) - parseInt(b.name.slice(5), 10)), wb = z.find(f => /^workbook\.xml$/i.test(f.name)), rl = z.find(f => /rels$/i.test(f.name)); if (!files.length) throw new Error('sheet');
+  let list = files.map((f, i) => ({ name: 'Sheet ' + (i + 1), f }));
+  if (wb && rl) { const to = new Map(tags(await xml(rl), 'Relationship').map(r => [r.getAttribute('Id'), String(r.getAttribute('Target')).split('/').pop()])), named = tags(await xml(wb), 'sheet').filter(x => !/hidden/i.test(x.getAttribute('state') || '')).map(x => ({ name: x.getAttribute('name') || '', f: files.find(f => f.name === to.get(([...x.attributes].find(a => a.localName === 'id' && a.name !== 'id') || {}).value)) })).filter(x => x.f); if (named.length) list = named; }
+  const out = []; for (const x of list) out.push({ name: x.name, rows: sheetRows(await xml(x.f)) }); return out;
+  function sheetRows(doc) {
   const rows = [];
-  tags(await xml(sheet), 'row').forEach((r, k) => {
+  tags(doc, 'row').forEach((r, k) => {
     const out = [];
     tags(r, 'c').forEach((c, j) => { const L = (c.getAttribute('r') || '').replace(/\d/g, ''), at = L ? [...L].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1 : j, v = tags(c, 'v')[0], ty = c.getAttribute('t'); if (at < 100) out[at] = ty === 's' ? shared[+(v && v.textContent)] || '' : ty === 'inlineStr' ? words(c) : v ? v.textContent : ''; });
     rows[Math.min(100000, (parseInt(r.getAttribute('r'), 10) || k + 1) - 1)] = Array.from(out, x => x || '');
   });
   return Array.from(rows, r => r || []);
+  }
 }
 /* day first, as written in India; an Excel day number also works */
 function bulkDate(s) {
@@ -1005,17 +1011,19 @@ function bulkTime(s) {
 const bulkMoney = s => { const t = String(s || '').replace(/₹|rs\.?|inr|\/-|,|\s/gi, ''); return t && /^\d+(\.\d+)?$/.test(t) ? Math.round(+t) : NaN; };
 const bulkKey = (who, cake, day, kg) => [String(who).toLowerCase().trim(), String(cake).toLowerCase().trim(), day, num(kg)].join('|');
 /* rows -> { good: [order drafts], bad: [[row number, why]], same, notes } ; nothing is saved here */
-function readBulk(rows, fullPaid) {
-  const low = s => String(s || '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim(), R = { good: [], bad: [], same: 0, noKg: 0, noPhone: 0, assumed: 0, unknown: [], err: '' };
+function readBulk(sheets, fullPaid) {
+  const low = s => String(s || '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim(), R = { good: [], bad: [], same: 0, noKg: 0, noPhone: 0, assumed: 0, unknown: [], err: '', used: [], unused: [] }, many = sheets.length > 1;
+  const have = new Map(); DB.orders.filter(live).forEach(o => { const c = cust(o.custId), k = bulkKey(c.name, o.cake, o.delivery, o.weight); have.set(k, (have.get(k) || 0) + 1); });
+  for (const { name: tab, rows } of sheets) {
+  const n0 = R.good.length;
   const hi = rows.findIndex(r => { const h = r.map(low); return BULK_COLS.filter(c => h.some(x => c[2].test(x))).length >= 3; });
-  if (hi < 0) { R.err = 'I could not find the column names. The first row needs names such as Customer name, Cake, Price and Delivery date.'; return R; }
+  if (hi < 0) { if (many) { if (rows.length) R.unused.push(tab); continue; } R.err = 'I could not find the column names. The first row needs names such as Customer name, Cake, Price and Delivery date.'; return R; }
   const at = {}, taken = new Set(), heads = rows[hi].map(low); BULK_COLS.forEach(([k, , re]) => { const i = heads.findIndex((h, j) => !taken.has(j) && re.test(h)); if (i >= 0) { at[k] = i; taken.add(i); } });
   if (!('delivery' in at) && 'date' in at) { at.delivery = at.date; delete at.date; } /* only one date in the sheet: it is the delivery date */
-  const miss = BULK_COLS.filter(c => ['name', 'cake', 'price', 'delivery'].includes(c[0]) && !(c[0] in at)).map(c => c[1]); if (miss.length) { R.err = 'These columns are missing: ' + miss.join(', ') + '.'; return R; }
-  R.unknown = rows[hi].filter((h, j) => String(h).trim() && !taken.has(j)).map(h => String(h).trim().slice(0, 30));
-  const have = new Map(); DB.orders.filter(live).forEach(o => { const c = cust(o.custId), k = bulkKey(c.name, o.cake, o.delivery, o.weight); have.set(k, (have.get(k) || 0) + 1); });
+  const miss = BULK_COLS.filter(c => ['name', 'cake', 'price', 'delivery'].includes(c[0]) && !(c[0] in at)).map(c => c[1]); if (miss.length) { const t = 'These columns are missing: ' + miss.join(', ') + '.'; if (many) { R.bad.push([tab, t]); continue; } R.err = t; return R; }
+  R.unknown = [...new Set([...R.unknown, ...rows[hi].filter((h, j) => String(h).trim() && !taken.has(j)).map(h => String(h).trim().slice(0, 30))])];
   for (let i = hi + 1; i < rows.length; i++) {
-    const x = (k, n) => k in at ? String(rows[i][at[k]] ?? '').trim().slice(0, n) : '', bad = w => R.bad.push([i + 1, w]);
+    const x = (k, n) => k in at ? String(rows[i][at[k]] ?? '').trim().slice(0, n) : '', bad = w => R.bad.push([(many ? tab + ', row ' : 'Row ') + (i + 1), w]);
     if (!rows[i].some(c => String(c ?? '').trim()) || /^example\b/i.test(x('name', 60))) continue;
     const name = x('name', 60), cake = x('cake', 60), delivery = bulkDate(x('delivery', 40)), price = bulkMoney(x('price', 30)), kg = x('weight', 20), g = /^\d+ ?(?:g|gm|gms|grams?)$/i.test(kg), weight = kg ? parseFloat(kg) / (g ? 1000 : 1) : 1;
     if (!name) { bad('no customer name'); continue; } if (!cake) { bad('no cake'); continue; }
@@ -1032,6 +1040,9 @@ function readBulk(rows, fullPaid) {
     const mt = x('method', 20), method = /cash/i.test(mt) ? 'Cash' : /bank|neft|imps|transfer/i.test(mt) ? 'Bank' : 'UPI';
     R.good.push({ name, phone: ph.replace(/\D/g, '').length < 10 ? '' : ph, got, method, o: { cake, details: x('details', 900), weight, price, cc: 0, cn: '', dc: 0, date, delivery, time: bulkTime(x('time', 20)), address: x('address', 160), msg: x('msg', 80), notes: x('notes', 500), src: '', status } });
   }
+  R.used.push(tab + ': ' + (R.good.length - n0));
+  }
+  if (many && !R.used.length && !R.bad.length) R.err = 'I could not find the column names in any sheet. The first row needs names such as Customer name, Cake, Price and Delivery date.';
   if (R.good.length > BULK_MAX) { R.err = 'That is ' + R.good.length + ' orders. Please load up to ' + BULK_MAX + ' at a time.'; R.good = []; }
   return R;
 }
@@ -1042,13 +1053,13 @@ function pageBulk() {
     const later = R.good.filter(g => g.o.delivery >= today()).length;
     out = `<div class="card remind" id="bulkOut"><h3>${R.err ? 'Please check the file' : s(n, 'order') + ' ready to add'}</h3>${R.err ? `<p class="out">${esc(R.err)}</p>` : `
     ${n ? `<p class="mut">Delivery dates from <b>${esc(longDate(d[0]))}</b> to <b>${esc(longDate(d[d.length - 1]))}</b>. Total ${inr(sum(R.good, g => g.o.price))}, paid ${inr(sum(R.good, g => g.got))}.</p>` : ''}
-    <ul class="helpsteps">${say(R.same, s(R.same, 'row') + ' left out: already in the app')}${say(R.bad.length, s(R.bad.length, 'row') + ' left out: see below')}${say(later, s(later, 'order') + ' for today or later, added as active orders')}${say(R.noKg, s(R.noKg, 'row') + ' had no weight, so 1 kg is used')}${say(R.noPhone, s(R.noPhone, 'phone number') + ' could not be read and will be left empty')}${say(R.unknown.length, 'Columns not used: ' + R.unknown.join(', '))}</ul>
+    <ul class="helpsteps">${say(B.rows.length > 1, 'Orders from each sheet: ' + R.used.join(', ') + (R.unused.length ? '. Not used: ' + R.unused.join(', ') : ''))}${say(R.same, s(R.same, 'row') + ' left out: already in the app')}${say(R.bad.length, s(R.bad.length, 'row') + ' left out: see below')}${say(later, s(later, 'order') + ' for today or later, added as active orders')}${say(R.noKg, s(R.noKg, 'row') + ' had no weight, so 1 kg is used')}${say(R.noPhone, s(R.noPhone, 'phone number') + ' could not be read and will be left empty')}${say(R.unknown.length, 'Columns not used: ' + R.unknown.join(', '))}</ul>
     ${R.assumed ? `<label class="chk"><input type="checkbox" id="bulkFull"${B.full !== false ? ' checked' : ''}> ${s(R.assumed, 'past order')} with no paid amount: count as fully paid</label>` : ''}
     ${R.good.slice(0, 5).map(g => `<div class="item"><div><b>${esc(g.name)}</b><small>${esc(g.o.cake)} · ${g.o.weight} kg · ${esc(longDate(g.o.delivery))}</small></div><div class="r">${pill(g.o.status)}<small>${inr(g.o.price)}</small></div></div>`).join('')}${n > 5 ? `<div class="note">and ${n - 5} more</div>` : ''}
-    ${R.bad.length ? `<h3>Rows left out</h3>${R.bad.slice(0, 20).map(b => `<div class="note">Row ${b[0]}: ${esc(b[1])}</div>`).join('')}${R.bad.length > 20 ? `<div class="note">and ${R.bad.length - 20} more</div>` : ''}` : ''}`}
+    ${R.bad.length ? `<h3>Rows left out</h3>${R.bad.slice(0, 20).map(b => `<div class="note">${esc(b[0])}: ${esc(b[1])}</div>`).join('')}${R.bad.length > 20 ? `<div class="note">and ${R.bad.length - 20} more</div>` : ''}` : ''}`}
     <div class="btns${n ? '' : ' one'}">${n ? `<button class="btn" data-act="bulkadd">Add ${s(n, 'order')}</button>` : ''}<button class="btn sec" data-act="bulkclear">Start over</button></div></div>`;
   }
-  const html = `${out}<div class="card"><h3>📥 Load many past orders</h3><p class="note">Choose an Excel (.xlsx) or CSV file. The first row must have the column names. <b>Customer name, Cake, Price</b> and <b>Delivery date</b> are needed. Dates are read as day/month/year. The file is read on this phone and nothing is uploaded.</p>
+  const html = `${out}<div class="card"><h3>📥 Load many past orders</h3><p class="note">Choose an Excel (.xlsx) or CSV file. The first row must have the column names. A file with several sheets, such as one for each year, is read in full. <b>Customer name, Cake, Price</b> and <b>Delivery date</b> are needed. Dates are read as day/month/year. The file is read on this phone and nothing is uploaded.</p>
     <label>Choose your file</label><input type="file" id="bulkFile" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
     <div class="btns one"><button class="btn sec" data-act="bulktpl">Get a blank sheet to fill in</button></div></div>
   <div class="card"><h3>Or paste rows</h3><p class="note">Copy the rows from Excel or Google Sheets, with the column names, and paste them here.</p><textarea id="bulkText" rows="5" aria-label="Rows to load"></textarea><div class="btns one"><button class="btn sec" data-act="bulkread">Check these rows</button></div></div>
@@ -1060,10 +1071,10 @@ async function bulkFile(f) {
   try {
     if (f.size > 10e6) return toast('That file is too big. Please split it.');
     if (/\.xls$/i.test(f.name)) return toast('Please save it in Excel as .xlsx or CSV first');
-    const head = new Uint8Array(await f.slice(0, 2).arrayBuffer()), rows = head[0] === 0x50 && head[1] === 0x4b ? await readXlsx(f) : readTable(await f.text()); if (ui.route === 'bulk') showBulk(rows);
+    const head = new Uint8Array(await f.slice(0, 2).arrayBuffer()), rows = head[0] === 0x50 && head[1] === 0x4b ? await readXlsx(f) : [{ name: '', rows: readTable(await f.text()) }]; if (ui.route === 'bulk') showBulk(rows);
   } catch (e) { toast('Could not read that file. Try saving it as CSV.'); }
 }
-acts.bulkread = () => { const t = $('#bulkText').value; if (!t.trim()) return toast('Paste your rows first'); showBulk(readTable(t)); };
+acts.bulkread = () => { const t = $('#bulkText').value; if (!t.trim()) return toast('Paste your rows first'); showBulk([{ name: '', rows: readTable(t) }]); };
 acts.bulkclear = () => { ui.bulk = null; render(); };
 acts.bulktpl = () => download('creamycheers-past-orders.csv', new Blob(['\ufeff' + BULK_COLS.map(c => c[1]).join(',') + '\r\nEXAMPLE (this row is skipped),9000000000,Chocolate Truffle,1,900,900,UPI,25/12/2026,17:00,20/12/2026,,Happy Birthday,,,delivered\r\n'], { type: 'text/csv' }));
 acts.bulkadd = () => {
