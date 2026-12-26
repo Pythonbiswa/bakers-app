@@ -70,7 +70,11 @@ const isPickup = a => /yashone\s*infinit(?:ee|y)/i.test(a || '');
 const tot = o => num(o.price) + num(o.cc) + (isPickup(o.address) ? 0 : num(o.dc));
 const bal = o => tot(o) - paid(o);
 const live = o => o.status !== 'cancelled';
-const cust = id => DB.customers.find(c => c.id === id) || { id: '', name: 'Unknown', phone: '', address: '' };
+/* quick look-ups, so long lists stay fast with thousands of orders */
+let custIx = { list: null, n: 0, map: null };
+const custMap = () => { if (custIx.list !== DB.customers || custIx.n !== DB.customers.length) custIx = { list: DB.customers, n: DB.customers.length, map: new Map(DB.customers.map(c => [c.id, c])) }; return custIx.map; };
+const ordersByCust = () => { const m = new Map(); DB.orders.forEach(o => { const l = m.get(o.custId); if (l) l.push(o); else m.set(o.custId, [o]); }); return m; };
+const cust = id => custMap().get(id) || { id: '', name: 'Unknown', phone: '', address: '' };
 function stats(mk) {
   const inn = sum(DB.orders.flatMap(o => o.pay).filter(p => mkey(p.date) === mk), p => p.amt);
   const out = sum(DB.expenses.filter(e => mkey(e.date) === mk), e => e.amt);
@@ -208,7 +212,7 @@ function pageTools() {
 }
 
 function pageCustomers() {
-  const rows = DB.customers.map(c => { const os = DB.orders.filter(o => o.custId === c.id && live(o)); return { c, n: os.length, spent: sum(os, paid), due: sum(os, o => Math.max(0, bal(o))) }; }).sort((a, b) => b.spent - a.spent);
+  const by = ordersByCust(), rows = DB.customers.map(c => { const os = (by.get(c.id) || []).filter(live); return { c, n: os.length, spent: sum(os, paid), due: sum(os, o => Math.max(0, bal(o))) }; }).sort((a, b) => b.spent - a.spent);
   return { t: 'Customers', back: 'tools', html: `<div class="card">${rows.map(r => `<div class="item" data-go="customer/${esc(r.c.id)}"><div><b>${esc(r.c.name)}</b><small>${esc(r.c.phone)} · ${r.n} orders</small></div><div class="r"><b>${inr(r.spent)}</b>${r.due ? `<small class="out">Due ${inr(r.due)}</small>` : ''}</div></div>`).join('') || '<div class="empty">No customers yet. They are added when you create an order.</div>'}</div>` };
 }
 function pageCustomer(id) {
@@ -866,9 +870,9 @@ function monthlyIcs(day, time) {
 }
 const nextOccasion = ds => { const [, m, d] = ds.split('-').map(Number), now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()); let n = new Date(now.getFullYear(), m - 1, d); if (n < t0) n = new Date(now.getFullYear() + 1, m - 1, d); return Math.round((n - t0) / 864e5); };
 function suggestions() {
-  const sent = DB.settings.out || {}, out = [];
+  const sent = DB.settings.out || {}, out = [], by = ordersByCust();
   DB.customers.forEach(c => {
-    const os = DB.orders.filter(o => o.custId === c.id && live(o) && o.delivery); if (!os.length || !c.phone) return;
+    const os = (by.get(c.id) || []).filter(o => live(o) && o.delivery); if (!os.length || !c.phone) return;
     if (os.some(o => !['delivered', 'cancelled'].includes(o.status))) return;
     if (sent[c.id] && -dayDiff(sent[c.id]) < 14) return;
     const gap = -dayDiff(os.map(o => o.delivery).sort().pop()), cnt = {}; os.forEach(o => { cnt[o.cake] = (cnt[o.cake] || 0) + 1; });
@@ -924,7 +928,7 @@ function pageReviews() {
   const waiting = DB.orders.filter(o => o.status === 'delivered' && !o.review).sort((a, b) => b.delivery.localeCompare(a.delivery));
   const html = `<div class="card"><div class="row"><h3>Customer reviews</h3><b>${rs.length ? avg.toFixed(1) + ' ★' : '—'}</b></div><small>${rs.length} review${rs.length === 1 ? '' : 's'}</small>
     ${[5, 4, 3, 2, 1].map(n => { const k = rs.filter(o => o.review.stars === n).length; return `<div class="rank"><div class="row"><span>${n} ★</span><small>${k}</small></div>${bar(rs.length ? k / rs.length * 100 : 0)}</div>`; }).join('')}</div>
-  <div class="card"><h3>Waiting for feedback</h3>${waiting.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${fdate(o.delivery)}</small></div><small>Ask ›</small></div>`).join('') || '<div class="empty">Every delivered order has feedback.</div>'}</div>
+  <div class="card"><h3>Waiting for feedback${waiting.length > 50 ? ' (latest 50 of ' + waiting.length + ')' : ''}</h3>${waiting.slice(0, 50).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${fdate(o.delivery)}</small></div><small>Ask ›</small></div>`).join('') || '<div class="empty">Every delivered order has feedback.</div>'}</div>
   <div class="card"><h3>All reviews</h3>${rs.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><div class="stars" role="img" aria-label="${o.review.stars} out of 5 stars">${stars(o.review.stars)}</div><small>${esc(o.review.text) || 'No comment'}</small>${o.review.imp ? `<small>To improve: ${esc(o.review.imp)}</small>` : ''}</div><small>${fdate(o.review.date)}</small></div>`).join('') || '<div class="empty">No reviews yet. Open a delivered order and tap Ask for review.</div>'}</div>`;
   return { t: 'Reviews', back: 'tools', html };
 }
