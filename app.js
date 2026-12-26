@@ -33,7 +33,7 @@ function load() {
   const d = defaults(); seed(d); return d;
 }
 let DB = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('NOT saved: storage is full. Export a backup and remove photos from old cake notes.', 1); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); return true; } catch (e) { toast('NOT saved: storage is full. Export a backup and remove photos from old cake notes.', 1); } }
 
 function seed(d) {
   d.settings.demo = true;
@@ -146,7 +146,7 @@ function pageOrders() {
   else if (f === 'all') list.sort((a, b) => b.date.localeCompare(a.date));
   else list = list.filter(o => o.status === f).sort((a, b) => b.date.localeCompare(a.date));
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="ofilter" data-k="${k}">${l}</button>`;
-  const html = `<div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
+  const html = `<div class="btns"><button class="btn sec" data-go="import">💬 From WhatsApp</button><button class="btn sec" data-act="neworder">📞 Call / walk-in</button></div><div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
   <div class="card">${list.length ? list.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small></div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>`;
   return { t: 'Orders', html, fab: 'neworder' };
 }
@@ -159,7 +159,7 @@ function pageOrder(id) {
   const html = `
   <div class="card"><div class="row"><h3>${esc(o.cake)} · ${o.weight} kg</h3>${pill(o.status)}</div>
     <dl class="kv"><dt>Customer</dt><dd>${esc(c.name)}</dd><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Delivery</dt><dd>${fdate(o.delivery)} ${esc(ftime(o.time))}</dd>
-    ${o.address ? `<dt>Address</dt><dd>${esc(o.address)}</dd>` : ''}${o.details ? `<dt>Details</dt><dd>${esc(o.details)}</dd>` : ''}${o.msg ? `<dt>Cake message</dt><dd>${esc(o.msg)}</dd>` : ''}${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}<dt>Booked</dt><dd>${fdate(o.date)}</dd></dl>
+    ${o.address ? `<dt>Address</dt><dd>${esc(o.address)}</dd>` : ''}${o.details ? `<dt>Details</dt><dd>${esc(o.details)}</dd>` : ''}${o.msg ? `<dt>Cake message</dt><dd>${esc(o.msg)}</dd>` : ''}${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}<dt>Booked</dt><dd>${fdate(o.date)}${o.src ? ' · ' + esc(o.src) : ''}</dd></dl>
     <div class="btns">${c.phone ? `<a class="btn sec" href="tel:${esc(c.phone)}">📞 Call</a><a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(waNum(c.phone))}?text=${encodeURIComponent(msg)}">💬 WhatsApp</a>` : ''}</div>
     <div class="note">WhatsApp opens on your tap; nothing is sent automatically.</div></div>
   <div class="card"><h3>Status</h3><div class="chips">${STATUS.map(s => `<button class="chip ${o.status === s ? 'on' : ''}" data-act="setstatus" data-id="${esc(o.id)}" data-k="${s}">${s}</button>`).join('')}</div>
@@ -334,7 +334,7 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { home: pageHome, orders: pageOrders, order: pageOrder, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings };
+const routes = { home: pageHome, orders: pageOrders, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings };
 const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
 const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', money: 'money' }[r] || 'tools');
 
@@ -346,7 +346,7 @@ function render(keep) {
   window.scrollTo(0, keep ? y : 0);
   bindAfter();
 }
-function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); closeSheet(); render(); saveLast(); }
+function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); closeSheet(); render(); saveLast(); if (ui.route === 'import') loadShare(); }
 /* Android can close the app in the background. Reopening within 30 minutes returns to the same page, with Home behind it. */
 const LAST = 'cc_last', LAST_MS = 30 * 60000;
 function saveLast() { try { localStorage.setItem(LAST, JSON.stringify({ h: ui.route + (ui.id ? '/' + ui.id : ''), t: Date.now() })); } catch (e) { /* storage full: opens on Home */ } }
@@ -359,9 +359,15 @@ function resumeLast() {
 }
 
 /* ---------- forms & actions ---------- */
-function orderSheet(o) {
-  const c = o ? cust(o.custId) : { name: '', phone: '' }, v = o || { cake: '', details: '', weight: 1, price: '', cc: '', cn: '', dc: '', date: today(), delivery: '', time: '17:00', address: '', msg: '', notes: '' };
-  openSheet(`<h2>${o ? 'Edit order' : 'New order'}</h2><form data-form="order" data-id="${o ? esc(o.id) : ''}">
+const SOURCES = ['WhatsApp', 'Phone call', 'Walk-in', 'Instagram', 'Other'], DRAFT = 'cc_draft';
+/* a half-typed new order is kept on this phone for a day, in case Android closes the app (the camera often causes that) */
+function readDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT)); return d && Date.now() - d.t < 864e5 ? d.v : null; } catch (e) { return null; } }
+const dropDraft = () => localStorage.removeItem(DRAFT);
+function keepDraft(f) { const v = Object.fromEntries([...new FormData(f)].filter(x => typeof x[1] === 'string')); v.name = v.cname; v.phone = v.cphone; try { if (v.cname || v.cphone || v.cake || v.details || v.price) localStorage.setItem(DRAFT, JSON.stringify({ t: Date.now(), v })); } catch (e) { /* storage full: no draft */ } }
+function orderSheet(o, pre, hint, imp) {
+  const c = o ? cust(o.custId) : { name: (pre && pre.name) || '', phone: (pre && pre.phone) || '' }, v = o || { cake: '', details: '', weight: 1, price: '', cc: '', cn: '', dc: '', date: today(), delivery: '', time: '17:00', address: '', msg: '', notes: '', ...pre };
+  openSheet(`<h2>${o ? 'Edit order' : 'New order'}</h2>${hint || ''}<form data-form="order" data-id="${o ? esc(o.id) : ''}"${imp ? ' data-imp="1"' : ''}>
+    <label>Order came by</label><select name="src">${opts(v.src || !o ? SOURCES : ['', ...SOURCES], v.src || (o ? '' : 'Phone call'))}</select>
     <label>Customer name</label><input name="cname" required list="custlist" maxlength="60" value="${esc(c.name)}"><datalist id="custlist">${DB.customers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
     <label>Phone (10 digits)</label><input name="cphone" inputmode="tel" maxlength="15" value="${esc(c.phone)}">
     <label>Cake</label><input name="cake" required list="cakelist" maxlength="60" value="${esc(v.cake)}"><datalist id="cakelist">${CAKES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
@@ -374,8 +380,9 @@ function orderSheet(o) {
     <label>Delivery address</label><input name="address" maxlength="160" value="${esc(v.address)}">
     <label>Message on cake</label><input name="msg" maxlength="80" value="${esc(v.msg)}">
     <label>Notes</label><input name="notes" maxlength="200" value="${esc(v.notes)}">
-    ${o ? '' : `<div class="grid2"><div><label>Advance received (₹)</label><input type="number" name="advance" min="0" step="1" value="0"></div><div><label>Method</label><select name="method"><option>UPI</option><option>Cash</option><option>Bank</option></select></div></div>`}
-    <div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`);
+    ${o ? '' : `<label>${imp ? 'More photos (optional)' : "Customer's photos (optional, up to 6)"}</label><input type="file" name="photos" accept="image/*" multiple>`}
+    ${o ? '' : `<div class="grid2"><div><label>Advance received (₹)</label><input type="number" name="advance" min="0" step="1" value="${num(v.advance)}"></div><div><label>Method</label><select name="method">${opts(['UPI', 'Cash', 'Bank'], v.method)}</select></div></div>`}
+    <div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="${o || imp ? 'close' : 'dropdraft'}">Cancel</button></div></form>`);
 }
 function paySheet(id) { const o = DB.orders.find(x => x.id === id); openSheet(`<h2>Payment received</h2><p class="mut">Balance ${inr(bal(o))}</p><form data-form="pay" data-id="${esc(id)}"><label>Amount (₹)</label><input type="number" name="amt" required min="1" step="1" value="${Math.max(0, bal(o))}"><div class="grid2"><div><label>Date</label><input type="date" name="date" required value="${today()}"></div><div><label>Method</label><select name="method"><option>UPI</option><option>Cash</option><option>Bank</option></select></div></div><div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`); }
 function expSheet(e) { const v = e || { date: today(), cat: 'Ingredients', amt: '', note: '', method: 'UPI' }; openSheet(`<h2>${e ? 'Edit cost' : 'Add cost'}</h2><form data-form="exp" data-id="${e ? esc(e.id) : ''}"><label>Category</label><select name="cat">${opts(EXP_CATS, v.cat)}</select><div class="grid2"><div><label>Amount (₹)</label><input type="number" name="amt" required min="1" step="1" value="${v.amt}"></div><div><label>Date</label><input type="date" name="date" required value="${esc(v.date)}"></div></div><label>Paid by</label><select name="method">${opts(['UPI', 'Cash', 'Card', 'Bank'], v.method)}</select><label>Note</label><input name="note" maxlength="120" value="${esc(v.note)}"><div class="btns"><button class="btn" type="submit">Save</button>${e ? `<button class="btn red" type="button" data-act="delexp" data-id="${esc(e.id)}">Delete</button>` : '<button class="btn sec" type="button" data-act="close">Cancel</button>'}</div></form>`); }
@@ -385,7 +392,7 @@ const acts = {
   close: closeSheet,
   mprev: () => { ui.month = addM(ui.month, -1); render(true); }, mnext: () => { ui.month = addM(ui.month, 1); render(true); },
   ofilter: d => { ui.ofilter = d.k; render(true); }, mtab: d => { ui.mtab = d.k; render(true); },
-  neworder: () => orderSheet(null), editorder: d => orderSheet(DB.orders.find(o => o.id === d.id)),
+  neworder: () => { const v = readDraft(); orderSheet(null, v, v ? '<div class="banner">This is the order you had not finished. Add any photos again. Tap Cancel to clear it.</div>' : ''); }, dropdraft: () => { dropDraft(); closeSheet(); }, editorder: d => orderSheet(DB.orders.find(o => o.id === d.id)),
   setstatus: d => { DB.orders.find(o => o.id === d.id).status = d.k; save(); render(true); },
   addpay: d => paySheet(d.id),
   delpay: d => confirmSheet('Remove this payment?', 'delpay2', d.id + '|' + d.k),
@@ -411,7 +418,7 @@ const acts = {
   cleardemo: () => confirmSheet('Remove all demo orders, expenses, notes and trends? Your own entries stay.', 'cleardemo2'),
   cleardemo2: () => { const own = new Set(DB.orders.filter(o => !o.d).map(o => o.custId)); DB.customers.forEach(c => { if (own.has(c.id)) delete c.d; }); ['customers', 'orders', 'expenses', 'notes', 'trends', 'invoices'].forEach(k => { DB[k] = DB[k].filter(x => !x.d); }); DB.settings.demo = false; save(); closeSheet(); render(true); toast('Demo data cleared'); },
   eraseall: () => confirmSheet('Erase ALL data on this phone, including your orders and settings? Export a backup first.', 'eraseall2'),
-  eraseall2: () => { localStorage.removeItem(KEY); try { indexedDB.deleteDatabase('cc_photos'); } catch (e) { /* none */ } DB = defaults(); save(); closeSheet(); location.hash = '#/home'; render(); toast('All data erased'); },
+  eraseall2: () => { localStorage.removeItem(KEY); try { indexedDB.deleteDatabase('cc_photos'); } catch (e) { /* none */ } DB = defaults(); save(); clearShare(); dropDraft(); closeSheet(); location.hash = '#/home'; render(); toast('All data erased'); },
   pinset: () => openSheet(`<h2>Set PIN</h2><form data-form="pin"><label>New PIN (4–6 digits)</label><input name="p1" type="password" inputmode="numeric" pattern="\\d{4,6}" required maxlength="6" autocomplete="off"><label>Repeat PIN</label><input name="p2" type="password" inputmode="numeric" pattern="\\d{4,6}" required maxlength="6" autocomplete="off"><div class="btns"><button class="btn" type="submit">Save PIN</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
   pinoff: () => { DB.settings.pinHash = ''; DB.settings.pinSalt = ''; save(); render(true); toast('PIN removed'); },
   export: () => openSheet(`<h2>Export backup</h2><p class="mut">Add a password to encrypt the file (recommended). Leave empty for a plain file.</p><form data-form="export"><label>Password (optional)</label><input name="pw" type="password" autocomplete="off" maxlength="60"><div class="btns"><button class="btn" type="submit">Export</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
@@ -421,18 +428,20 @@ const acts = {
 };
 
 const forms = {
-  order: d => {
-    const id = $('form[data-form=order]').dataset.id, name = d.cname.trim(), phone = d.cphone.trim();
+  order: (d, form) => {
+    const picks = form.elements.photos ? [...form.elements.photos.files].slice(0, 6) : [];
+    const { id, imp } = $('form[data-form=order]').dataset, name = d.cname.trim(), phone = d.cphone.trim();
     if (num(d.weight) <= 0 || num(d.price) < 0) return toast('Check weight and price');
+    let made = null;
     const old = id && DB.orders.find(o => o.id === id), cur = old && DB.customers.find(x => x.id === old.custId), sameName = x => x.name.toLowerCase() === name.toLowerCase(), samePhone = x => !!phone && !!x.phone && waNum(x.phone) === waNum(phone);
     let c;
     if (cur && (sameName(cur) || samePhone(cur))) { c = cur; c.name = name; if (phone) c.phone = phone; } /* editing: a corrected name or number updates the customer */
     else c = DB.customers.find(samePhone) || DB.customers.find(x => sameName(x) && (!phone || !x.phone)); /* same name with another number is another person */
     if (!c) { c = { id: uid(), name, phone, address: d.address.trim() }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
-    const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), cc: Math.max(0, num(d.cc)), cn: String(d.cn || '').trim().slice(0, 80), dc: isPickup(d.address) ? 0 : Math.max(0, num(d.dc)), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim() };
+    const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), cc: Math.max(0, num(d.cc)), cn: String(d.cn || '').trim().slice(0, 80), dc: isPickup(d.address) ? 0 : Math.max(0, num(d.dc)), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim(), src: SOURCES.includes(d.src) ? d.src : '' };
     if (id) { const eo = DB.orders.find(o => o.id === id); Object.assign(eo, base); if (eo.lock) eo.lock = false; }
-    else { const o = { id: uid(), status: 'new', pay: [], ...base }; if (num(d.advance) > 0) o.pay.push({ id: uid(), date: today(), amt: num(d.advance), method: d.method }); DB.orders.push(o); }
-    save(); closeSheet(); render(true); toast('Order saved');
+    else { const o = { id: uid(), status: 'new', pay: [], ...base }; if (num(d.advance) > 0) o.pay.push({ id: uid(), date: today(), amt: num(d.advance), method: d.method }); if (imp && ui.imp && ui.imp.confirmed) o.status = 'confirmed'; DB.orders.push(o); made = o; }
+    const kept = save(); closeSheet(); render(true); toast('Order saved'); if (made && kept) { if (!imp) dropDraft(); if (imp || picks.length) finishOrder(made, picks, imp); }
   },
   pay: d => { const o = DB.orders.find(x => x.id === $('form[data-form=pay]').dataset.id); if (num(d.amt) <= 0) return; o.pay.push({ id: uid(), date: d.date, amt: num(d.amt), method: d.method }); save(); closeSheet(); render(true); toast('Payment added'); },
   exp: d => { const id = $('form[data-form=exp]').dataset.id, e = { cat: d.cat, amt: num(d.amt), date: d.date, method: d.method, note: d.note.trim() }; if (e.amt <= 0) return; if (id) Object.assign(DB.expenses.find(x => x.id === id), e); else DB.expenses.push({ id: uid(), ...e }); save(); closeSheet(); render(true); },
@@ -621,6 +630,143 @@ forms.ref = async (d, f) => {
 };
 
 
+/* ---------- new order from WhatsApp: shared photos, exported chats or pasted messages, all read on this phone ---------- */
+const FLAVOURS = ['Chocolate Truffle', 'Dutch Truffle', 'Belgian Chocolate', 'Dark Chocolate', 'White Chocolate', 'Choco Chip', 'Choco Vanilla', 'Black Forest', 'White Forest', 'Red Velvet', 'Butterscotch', 'Pineapple', 'Fresh Fruit', 'Mixed Fruit', 'Rasmalai', 'Gulab Jamun', 'Ferrero Rocher', 'Lotus Biscoff', 'Biscoff', 'Kitkat', 'Oreo', 'Coffee', 'Tiramisu', 'Mango', 'Strawberry', 'Blueberry', 'Raspberry', 'Orange', 'Lemon', 'Coconut', 'Caramel', 'Hazelnut', 'Pistachio', 'Paan', 'Cheesecake', 'Bento', 'Pinata', 'Photo Cake', 'Truffle', 'Vanilla', 'Chocolate'];
+const MON3 = MONTH_NAMES.map(m => m.slice(0, 3).toLowerCase()), WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const addDays = (d, n) => { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() + n); return isoD(x); };
+const longDate = d => new Date(d + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+const realDate = (y, m, d) => { const x = new Date(y, m - 1, d); return x.getMonth() === m - 1 && x.getDate() === d ? isoD(x) : ''; };
+
+/* chat text -> [{ day, who, text }]. Handles Android exports, iPhone exports and messages copied from the chat. */
+function readChat(raw) {
+  const lines = String(raw || '').replace(/[\u200e\u200f\ufeff]/g, '').replace(/[\u202f\u00a0]/g, ' ').split(/\r?\n/);
+  const H = /^(?:\[(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?,? +\d{1,2}[:.]\d{2}(?:[:.]\d{2})? ?(?:[ap]\.?m\.?)?\] ?|(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4}),? +\d{1,2}[:.]\d{2}(?:[:.]\d{2})? ?(?:[ap]\.?m\.?)? - )(.*)$/i;
+  const heads = lines.map(l => H.exec(l)), monthFirst = heads.some(h => h && +(h[2] || h[5]) > 12), out = [];
+  lines.forEach((l, i) => {
+    const h = heads[i];
+    if (!h) { if (out.length) out[out.length - 1].text += '\n' + l; else if (l.trim()) out.push({ day: today(), who: '', text: l }); return; }
+    const a = +(h[1] || h[4]), b = +(h[2] || h[5]), now = new Date(), yy = h[3] || h[6];
+    let y = yy ? (+yy < 100 ? 2000 + +yy : +yy) : now.getFullYear(), day = monthFirst ? realDate(y, a, b) : realDate(y, b, a);
+    if (!yy && day > addDays(today(), 1)) day = monthFirst ? realDate(y - 1, a, b) : realDate(y - 1, b, a);
+    const m = /^([^:]{1,60}): ?(.*)$/.exec(h[7]);
+    out.push({ day: day || today(), who: m ? m[1].trim() : null, text: m ? m[2] : '' });
+  });
+  return out.filter(m => m.who !== null);
+}
+function findDates(text, base) {
+  const out = [], t = text.toLowerCase(), add = (i, d) => { if (d && d >= base) out.push([i, d]); };
+  const guess = (i, m, d) => { const y = +base.slice(0, 4), a = realDate(y, m, d); if (a >= base) return add(i, a); const b = realDate(y + 1, m, d); if (b && b <= addDays(base, 180)) add(i, b); };
+  let m, r = /\b(\d{1,2})([/-])(\d{1,2})(?:[/-](\d{4}|\d{2}))?\b(?!\s*(?:k\.?g|kilo|pound|lb))/g;
+  while ((m = r.exec(t))) { if (!m[4] && (m[2] === '-' || m[0] === '24/7')) continue; if (m[4]) add(m.index, realDate(m[4].length === 2 ? 2000 + +m[4] : +m[4], +m[3], +m[1])); else guess(m.index, +m[3], +m[1]); }
+  const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:[a-z]*)';
+  r = new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?(?: of)?[ -]?' + mon + '\\b', 'g'); while ((m = r.exec(t))) guess(m.index, MON3.indexOf(m[2]) + 1, +m[1]);
+  r = new RegExp('\\b' + mon + ' (\\d{1,2})(?:st|nd|rd|th)?\\b(?! ?(?:am|pm|:|kg))', 'g'); while ((m = r.exec(t))) guess(m.index, MON3.indexOf(m[1]) + 1, +m[2]);
+  r = /\bday after tomorrow\b|\btomorrow\b|\btmrw?\b|\btoday\b|\btonight\b/g; while ((m = r.exec(t))) add(m.index, addDays(base, m[0].startsWith('day') ? 2 : /^tm|^tom/.test(m[0]) ? 1 : 0));
+  r = new RegExp('\\b(' + WEEK.join('|') + ')\\b', 'g'); while ((m = r.exec(t))) add(m.index, addDays(base, ((WEEK.indexOf(m[1]) - new Date(base + 'T00:00').getDay() + 6) % 7) + 1));
+  return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+const WORDN = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1 };
+function findWeights(text) {
+  const out = [], t = text.toLowerCase(), r = /(\d+(?:\.\d+)?) ?(?:and (?:a )?half|1\/2|½) ?k(?:g|ilo)|(?:\b1\/2|½|\bhalf(?: a)?) ?k(?:g|ilo)|(\d+(?:\.\d+)?) ?(?:kgs?\b|k\.g|kilos?\b)|\b(one|two|three|four|five|a) (?:kg|kilo)|\b(\d{3,4}) ?(?:gms?|grams?|g)\b/g; let m;
+  while ((m = r.exec(t))) { const n = m[1] ? +m[1] + 0.5 : m[2] ? +m[2] : m[3] ? WORDN[m[3]] : m[4] ? +m[4] / 1000 : 0.5; if (n > 0 && n <= 50) out.push(n); }
+  return out;
+}
+function findTimes(text) { const out = [], r = /\b(\d{1,2})(?:[:.](\d{2}))? ?([ap])\.?m\b/gi; let m; while ((m = r.exec(text))) { const h = +m[1], mi = +(m[2] || 0); if (h >= 1 && h <= 12 && mi < 60) out.push(pad(h % 12 + (/p/i.test(m[3]) ? 12 : 0)) + ':' + pad(mi)); } return out; }
+function findPrices(text) {
+  const out = []; for (const part of text.split(/[\n;]|\. /)) { if (/advance|paid|received|balance|per kg|\/ ?kg/i.test(part)) continue; let m; const r = /(?:₹|\brs\.?|\binr) ?(\d[\d,]*)|\b(\d[\d,]*) ?(?:\/-|rs\b|rupees)|\b(?:total|price|cost|amount)\b[^\d\n]{0,12}(\d[\d,]*)/gi; while ((m = r.exec(part))) { const n = +(m[1] || m[2] || m[3]).replace(/,/g, ''); if (n >= 50 && n <= 200000) out.push(n); } }
+  return out;
+}
+/* works out the order. Anything unsure is left empty so the form asks for it. */
+function readOrder(text, chatName) {
+  const all = readChat(text), S = DB.settings, low = x => String(x || '').trim().toLowerCase(), mine = w => ['you', low(S.owner), low(S.shop), 'creamycheers'].filter(Boolean).includes(low(w));
+  const lastDay = all.map(m => m.day).sort().pop() || today(), msgs = all.filter(m => m.day >= addDays(lastDay, -7));
+  const names = [...new Set(msgs.map(m => m.who).filter(Boolean))], others = names.filter(n => !mine(n));
+  let who = chatName && names.find(n => low(n) === low(chatName)) || (others.length === 1 ? others[0] : '');
+  const known = !!who, his = known ? msgs.filter(m => m.who === who) : msgs, ours = known ? msgs.filter(m => m.who !== who) : [];
+  const gather = (list, f) => list.flatMap(m => f(m.text, m.day)), uniq = a => [...new Set(a)], pick = f => { const a = gather(his, f); return a.length ? a : gather(ours, f); };
+  const w = pick(findWeights), d = pick(findDates).filter(x => x >= today()), t = pick(findTimes), p = known ? gather(ours, findPrices) : gather(his, findPrices);
+  const flav = uniq([...DB.orders.map(o => o.cake), ...CAKES, ...FLAVOURS].filter(x => x && x.length > 3)).sort((a, b) => b.length - a.length);
+  const cakes = pick(x => { const l = ' ' + low(x).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ', f = flav.find(k => l.includes(' ' + low(k).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ')); return f ? [f] : []; });
+  const joined = his.map(m => m.text).join('\n'), label = who || chatName || '', isNum = /^\+?[\d ()-]{8,}$/.test(label);
+  const digits = isNum ? label : ((/(?:\+?91[ -]?)?\b[6-9]\d{4}[ -]?\d{5}\b/.exec(joined) || [''])[0]), name = isNum ? '' : label;
+  const kc = DB.customers.filter(c => name && low(c.name) === low(name));
+  const ad = his.map(m => { const x = /\baddress\b(?: is)? ?[:-]? ?([\s\S]{6,})/i.exec(m.text) || /\bdeliver(?:y|ed)? (?:to|at) (?!\d{1,2}(?:[:.]\d{2})? ?[ap]m)([^\n]{6,})/i.exec(m.text) || (/\b[1-9]\d{5}\b|yashone/i.test(m.text) ? [0, m.text] : null); return x && x[1].replace(/\s+/g, ' ').trim(); }).filter(Boolean).pop() || '';
+  const mm = his.map(m => (/(?:\bwrite|message on (?:the )?cake|cake message|name on (?:the )?cake|text on (?:the )?cake)(?: is| as)? ?[:-]? ?["“']?([^"”\n]{2,80})/i.exec(m.text) || [])[1]).filter(Boolean).pop() || '';
+  const tags = [[/egg ?less|without egg|no egg/i, 'Eggless'], [/sugar ?free|no sugar/i, 'Sugar free'], [/no nuts|nut allergy|without nuts/i, 'No nuts']].filter(x => x[0].test(joined)).map(x => x[1]);
+  const theme = (/[^\n.,]{0,40}\b(?:theme|design|shape)\b[^\n.,]{0,40}/i.exec(joined) || [''])[0].trim(), last = a => a.length ? a[a.length - 1] : '';
+  const confirmed = known && his.some(m => /\b(confirm(?:ed)?|book it|go ahead|finali[sz]e)\b/i.test(m.text) && !/\?|\b(not|don'?t|cancel|will confirm|later)\b/i.test(m.text));
+  const pre = { name: name.slice(0, 60), phone: digits.replace(/[^\d+]/g, '') || (kc.length === 1 ? kc[0].phone : ''), cake: last(cakes), weight: last(w), price: last(p), delivery: last(d), time: last(t), address: ad.slice(0, 160), msg: mm.trim().slice(0, 80), details: [...tags, theme].filter(Boolean).join(', '), notes: /pick ?up/i.test(joined) ? 'Customer will pick up' : '', src: 'WhatsApp' };
+  const many = []; if (uniq(w).length > 1) many.push('weights (' + uniq(w).map(x => x + ' kg').join(', ') + ')'); if (uniq(d).length > 1) many.push('dates (' + uniq(d).map(fdate).join(', ') + ')'); if (uniq(p).length > 1) many.push('prices (' + uniq(p).map(inr).join(', ') + ')'); if (uniq(t).length > 1) many.push('times (' + uniq(t).map(ftime).join(', ') + ')'); if (uniq(cakes).length > 1) many.push('cakes (' + uniq(cakes).join(', ') + ')');
+  const same = DB.orders.find(o => live(o) && pre.delivery && o.delivery === pre.delivery && ((pre.phone && waNum(cust(o.custId).phone) === waNum(pre.phone)) || (name && low(cust(o.custId).name) === low(name))));
+  return { pre, many, confirmed, same, msgs, who, any: msgs.some(m => m.text.trim()) };
+}
+
+/* reads a WhatsApp .zip export without any library: only the chat text and the pictures */
+async function readZip(blob) {
+  const v = new DataView(await blob.arrayBuffer()), out = []; let e = v.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('zip');
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+  for (let i = 0; i < n && v.getUint32(p, true) === 0x02014b50; i++) {
+    const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = new TextDecoder().decode(new Uint8Array(v.buffer, p + 46, nl)).split('/').pop();
+    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); if (full > 25e6 || !/\.(txt|jpe?g|png|webp)$/i.test(name)) continue;
+    out.push({ name, get: async () => { const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), part = new Blob([new Uint8Array(v.buffer, s, size)]); return how === 0 ? part : new Response(part.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob(); } });
+  }
+  return out;
+}
+const SHARE = 'cc-share', emptyImp = () => ({ text: '', chat: '', photos: [], batches: 0, seen: [], bad: 0, confirmed: false });
+async function takeFiles(files) {
+  const I = ui.imp = ui.imp || emptyImp(); let list = [];
+  for (const f of files) { if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) { try { list.push(...await readZip(f)); } catch (e) { I.bad++; } } else list.push({ name: f.name, get: async () => f }); }
+  const texts = list.filter(f => /\.txt$/i.test(f.name)), pics = list.filter(f => /\.(jpe?g|png|webp|heic|gif)$/i.test(f.name) || !/\.\w{2,4}$/.test(f.name)); let used = pics;
+  for (const f of texts) { const t = await (await f.get()).text(), n = /^WhatsApp Chat (?:with|-) (.+?)(?: \(\d+\))?\.txt$/i.exec(f.name); if (n) I.chat = n[1].trim(); I.text = (I.text ? I.text + '\n' : '') + t.slice(-200000); }
+  if (texts.length && pics.length) { const r = readOrder(I.text, I.chat); used = r.msgs.filter(m => !r.who || m.who === r.who).flatMap(m => pics.filter(f => m.text.includes(f.name))); }
+  for (const f of used.slice(-6)) { try { const b = await shrink(await f.get(), 1000, 0.8); if (b) I.photos.push({ b, u: URL.createObjectURL(b) }); } catch (e) { I.bad++; } }
+}
+/* brings in whatever the phone's Share menu left for us */
+async function loadShare() {
+  if (!('caches' in window) || ui.impBusy) return; ui.impBusy = true;
+  try {
+    const c = await caches.open(SHARE), I = ui.imp = ui.imp || emptyImp(), files = [], times = new Set();
+    for (const k of await c.keys()) {
+      const q = new URL(k.url).searchParams, t = +q.get('t'), n = q.get('n'); if (Date.now() - t > 864e5) { await c.delete(k); continue; }
+      if (I.seen.includes(k.url)) continue; I.seen.push(k.url); times.add(t); const r = await c.match(k);
+      if (n) { const b = await r.blob(); files.push(new File([b], n, { type: b.type })); } else I.text = (I.text ? I.text + '\n' : '') + await r.text();
+    }
+    if (!times.size) return; I.batches += times.size; await takeFiles(files);
+    if (ui.route !== 'import') return; render(true); if (I.text.trim()) importFill();
+  } catch (e) { toast('Could not read what was shared. Paste the message instead.'); } finally { ui.impBusy = false; }
+}
+async function clearShare() { if (ui.imp) ui.imp.photos.forEach(p => URL.revokeObjectURL(p.u)); ui.imp = null; try { await caches.delete(SHARE); } catch (e) { /* nothing kept */ } }
+function pageImport(id) {
+  const I = ui.imp || emptyImp();
+  const html = `${id === 'failed' ? '<div class="banner">That share did not come through. Please paste the message or add the photo here.</div>' : ''}${I.batches > 1 ? '<div class="banner">This includes things you shared earlier. Remove anything that is not for this order.</div>' : ''}${I.bad ? `<div class="banner">${I.bad} file${I.bad > 1 ? 's' : ''} could not be read.</div>` : ''}
+  <div class="card"><h3>📷 Customer's photos</h3>${I.photos.map((p, i) => `<div class="refitem"><img class="photo" alt="Shared photo ${i + 1}" src="${p.u}"><button class="btn red sm" data-act="impdel" data-k="${i}">Remove photo</button></div>`).join('') || '<div class="empty">No photo yet.</div>'}
+    <label>Add photos</label><input type="file" id="impPhotos" accept="image/*" multiple></div>
+  <div class="card"><h3>💬 Customer's messages</h3><p class="note">In WhatsApp, press and hold the messages, tap Copy, then paste here.</p>
+    <textarea id="impText" rows="7" maxlength="200000" aria-label="Customer's messages">${esc(I.text)}</textarea>
+    <div class="btns one"><button class="btn sec" data-act="imppaste">📋 Paste</button></div></div>
+  <div class="btns"><button class="btn" data-act="impfill">Fill the order</button><button class="btn sec" data-act="impclear">Start over</button></div>
+  <div class="card"><h3>Quicker: share from WhatsApp</h3><p class="note"><b>Photo:</b> open it in the chat, tap Share, choose CC Baker.<br><b>Whole chat:</b> ⋮ › More › Export chat › Include media, choose CC Baker. Only the last 7 days of the chat are used.<br>Everything is read on this phone and nothing is uploaded.</p></div>`;
+  return { t: 'Order from WhatsApp', back: 'orders', html };
+}
+function importFill() {
+  const I = ui.imp = ui.imp || emptyImp(), r = readOrder(I.text, I.chat), p = r.pre; I.confirmed = r.confirmed; I.said = r.msgs.filter(m => !r.who || m.who === r.who).map(m => m.text.replace(/\S+\.(?:jpe?g|png|webp) \(file attached\)|<attached: [^>]+>|<Media omitted>/gi, '').trim()).filter(Boolean).join('\n').slice(-400);
+  const miss = [['name', 'customer name'], ['cake', 'cake'], ['weight', 'weight'], ['price', 'price'], ['delivery', 'delivery date'], ['time', 'time']].filter(x => !p[x[0]]).map(x => x[1]);
+  orderSheet(null, p, `<div class="banner"><b>Please check everything before you save.</b>${p.delivery ? `<br>Delivery: <b>${esc(longDate(p.delivery))}</b>` : ''}${miss.length ? `<br>Not found: ${esc(miss.join(', '))}` : ''}${r.many.length ? `<br>More than one found, the last is used: ${esc(r.many.join('; '))}` : ''}${r.same ? `<br>⚠️ This customer already has an order for this date (${esc(r.same.cake)}).` : ''}${r.any ? `<br>${r.confirmed ? '✓ The customer wrote that they confirm.' : 'No clear confirmation from the customer, so it is saved as “new”.'}` : ''}${I.photos.length ? `<br>📷 ${Math.min(6, I.photos.length)} photo${I.photos.length > 1 ? 's' : ''} will be added.` : ''}</div>`, true);
+}
+/* after the order is safely saved, its photos are added */
+async function finishOrder(o, picks, imp) {
+  const I = imp ? ui.imp : null, said = I ? I.said || '' : o.details; if (I) ui.imp = null;
+  const list = [...(I ? I.photos.map(p => async () => p.b) : []), ...picks.map(f => () => shrink(f, 1000, 0.8))].slice(0, 6); let n = 0;
+  for (const get of list) { try { const b = await get(); if (!b) throw new Error('photo'); const id = uid(); await pput(id, b); (o.refs = o.refs || []).push({ id, ins: n ? '' : said }); n++; } catch (e) { /* counted below */ } }
+  if (n) save(); if (I) { I.photos.forEach(p => URL.revokeObjectURL(p.u)); await clearShare(); } location.hash = '#/order/' + o.id; if (ui.route === 'order' && ui.id === o.id) render(true);
+  toast(n < list.length ? `Order saved, but ${list.length - n} photo${list.length - n > 1 ? 's' : ''} could not be added` : n ? `Order saved with ${n} photo${n > 1 ? 's' : ''}` : 'Order saved', n < list.length);
+}
+acts.impfill = importFill;
+acts.impdel = d => { const p = ui.imp && ui.imp.photos.splice(+d.k, 1)[0]; if (p) URL.revokeObjectURL(p.u); render(true); };
+acts.impclear = async () => { await clearShare(); render(); };
+acts.imppaste = async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Nothing copied yet'); const I = ui.imp = ui.imp || emptyImp(); I.text = t.slice(0, 200000); I.chat = ''; render(true); importFill(); } catch (e) { toast('Press and hold in the box, then tap Paste'); } };
+
+
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go],[data-act]'); if (!t) return;
@@ -630,11 +776,14 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target, h = forms[f.dataset.form]; if (h) h(Object.fromEntries(new FormData(f)), f); });
 document.addEventListener('input', e => {
   const id = e.target.id;
+  const of = e.target.form; if (of && of.dataset.form === 'order' && !of.dataset.id && !of.dataset.imp) keepDraft(of);
+  if (id === 'impText' && ui.imp) ui.imp.text = e.target.value;
   if (id === 'imgQ') $('#imgQv').textContent = e.target.value;
   if (id === 'vS' || id === 'vE') { $('#' + (id === 'vS' ? 'vSv' : 'vEv')).textContent = (+e.target.value).toFixed(1); const v = $('#vid'); if (v && id === 'vS') v.currentTime = +e.target.value; }
 });
 document.addEventListener('change', async e => {
   const id = e.target.id, f = e.target.files;
+  if (id === 'impPhotos' && f.length) { const n = [...f]; e.target.value = ''; await takeFiles(n); render(true); }
   if (id === 'imgFiles') { ui.imgFiles = [...f].slice(0, 60); $('#imgCount').textContent = ui.imgFiles.length + ' selected'; }
   if (id === 'notePhotoIn' && f[0]) { try { const b = await createImageBitmap(f[0]), s = Math.min(1, 900 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); ui.notePhoto = c.toDataURL('image/jpeg', 0.72); $('#notePhotoPrev').innerHTML = `<img class="photo" alt="Reference" src="${ui.notePhoto}">`; } catch (err) { toast('Could not read that photo'); } }
   if (id === 'afterIn' && f.length) {
