@@ -155,7 +155,7 @@ function pageOrders() {
   else list = list.filter(o => o.status === f).sort((a, b) => b.date.localeCompare(a.date));
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="ofilter" data-k="${k}">${l}</button>`;
   const html = `<div class="btns"><button class="btn sec" data-go="import">💬 From WhatsApp</button><button class="btn sec" data-act="neworder">📞 Call / walk-in</button></div>${formKey() ? '<div class="btns one"><button class="btn sec" data-act="formget">🌐 Check online form</button></div>' : ''}<div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
-  <div class="card">${list.length ? list.slice(0, ui.olimit || 100).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small>${o.no ? `<div><small>${esc(o.no)}</small></div>` : ''}</div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>${list.length > (ui.olimit || 100) ? `<div class="btns one"><button class="btn sec" data-act="omore">Show more (${list.length - (ui.olimit || 100)} left)</button></div>` : ''}`;
+  <div class="card">${list.length ? list.slice(0, ui.olimit || 100).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small>${o.no ? `<div><small>${esc(o.no)}</small></div>` : ''}</div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small>${corner(o)}</div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>${list.length > (ui.olimit || 100) ? `<div class="btns one"><button class="btn sec" data-act="omore">Show more (${list.length - (ui.olimit || 100)} left)</button></div>` : ''}`;
   return { t: 'Orders', html, fab: 'neworder' };
 }
 
@@ -165,7 +165,7 @@ function pageOrder(id) {
   const c = cust(o.custId), inv = DB.invoices.find(i => i.orderId === o.id), notes = DB.notes.filter(n => n.orderId === o.id);
   const msg = `Hi ${c.name}, this is ${DB.settings.shop} about your ${o.cake} (${o.weight} kg) for ${fdate(o.delivery)}.`;
   const html = `
-  <div class="card"><div class="row"><h3>${esc(o.cake)} · ${o.weight} kg</h3>${pill(o.status)}</div>
+  <div class="card"><div class="row"><h3>${esc(o.cake)} · ${o.weight} kg</h3><div class="r">${pill(o.status)}${o.review || o.status === 'delivered' ? `<button class="ratebtn" data-act="editreview" data-id="${esc(o.id)}" aria-label="${o.review ? 'Change the ratings' : o.own ? 'My rating ' + o.own + ' stars. Add the customer’s ratings' : 'Rate this order'}">${corner(o) || '☆ Rate'}</button>` : ''}</div></div>
     <dl class="kv">${o.no ? `<dt>Order no.</dt><dd><b>${esc(o.no)}</b></dd>` : ''}<dt>Customer</dt><dd>${esc(c.name)}</dd><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Delivery</dt><dd>${fdate(o.delivery)} ${esc(ftime(o.time))}</dd>
     ${o.address ? `<dt>Address</dt><dd>${esc(o.address)}</dd>` : ''}${o.details ? `<dt>Details</dt><dd>${esc(o.details)}</dd>` : ''}${o.msg ? `<dt>Cake message</dt><dd>${esc(o.msg)}</dd>` : ''}${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}<dt>Booked</dt><dd>${fdate(o.date)}${o.src ? ' · ' + esc(o.src) : ''}</dd></dl>
     <div class="btns">${c.phone ? `<a class="btn sec" href="tel:${esc(c.phone)}">📞 Call</a><a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(waNum(c.phone))}?text=${encodeURIComponent(msg)}">💬 WhatsApp</a>` : ''}</div>
@@ -185,9 +185,9 @@ function pageOrder(id) {
     <div class="btns one"><button class="btn sec" data-act="addafter">+ Add finished cake photo</button></div>
     ${(o.refs || []).length && (o.after || []).length ? `<h3>✨ Before &amp; after slide</h3><div id="slideBox" class="note">Making your slide…</div><div class="note">Ask the customer before you post their photo.</div>` : ''}</div>
   <div class="card"><h3>⭐ Customer review &amp; feedback</h3>
-    ${o.review ? `<div class="stars" role="img" aria-label="${o.review.stars} out of 5 stars">${stars(o.review.stars)}</div><p>${o.review.text ? esc(o.review.text) : '<small>No comment written</small>'}</p>${o.review.imp ? `<dl class="kv"><dt>Note to self</dt><dd>${esc(o.review.imp)}</dd></dl>` : ''}<small>${fdate(o.review.date)} · ${o.review.pub ? 'OK to post publicly' : 'Private, not for posting'}</small>
+    ${o.review ? `<div class="stars" role="img" aria-label="${o.review.stars} out of 5 stars">${stars(o.review.stars)}</div>${catsOf(o.review).length ? `<dl class="kv">${catsOf(o.review).map(c => `<dt>${c[1]}</dt><dd class="stars sm" role="img" aria-label="${o.review[c[0]]} out of 5">${stars(o.review[c[0]])}</dd>`).join('')}</dl>` : ''}<p>${o.review.text ? esc(o.review.text) : '<small>No comment written</small>'}</p>${o.review.imp ? `<dl class="kv"><dt>Note to self</dt><dd>${esc(o.review.imp)}</dd></dl>` : ''}<small>${fdate(o.review.date)} · ${o.review.pub ? 'OK to post publicly' : 'Private, not for posting'}</small>
       <div class="btns"><button class="btn sec" data-act="editreview" data-id="${esc(o.id)}">Edit review</button><button class="btn" data-act="reviewcard" data-id="${esc(o.id)}"${o.review.pub ? '' : ' disabled'}>🖼️ Review card</button></div>`
-    : `<div class="empty">No feedback yet.</div><div class="btns">${c.phone ? `<a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(waNum(c.phone))}?text=${encodeURIComponent(`Hi ${c.name}, thank you for ordering the ${o.cake} from ${DB.settings.shop}! We would love your feedback. Please reply with a rating from 1 to 5 stars and a line about the cake.`)}">💬 Ask for review</a>` : ''}<button class="btn" data-act="editreview" data-id="${esc(o.id)}">+ Add review</button></div>`}</div>
+    : `<div class="empty">No feedback yet.</div><div class="btns">${c.phone ? `<a class="btn sec" target="_blank" rel="noopener noreferrer" href="${askUrl(o)}">💬 Ask for review</a>` : ''}<button class="btn" data-act="editreview" data-id="${esc(o.id)}">+ Add review</button></div>`}</div>
   <div class="card"><h3>Documents</h3><div class="btns">
     ${inv ? `<button class="btn" data-go="invoice/${esc(inv.id)}">🧾 View invoice</button>` : `<button class="btn" data-act="mkinv" data-id="${esc(o.id)}">🧾 Create invoice</button>`}
     <button class="btn sec" data-go="note/new?order=${esc(o.id)}">📝 Customization note</button></div>
@@ -376,7 +376,7 @@ const HELP = [
   ['Customers', [
     ['customers', '👥', 'Customer list', ['Tap Tools, then Customers.', 'See what each person has spent and still owes.', 'Tap a name to see all their orders.']],
     ['notes', '📝', 'Cake notes', ['Tap Tools, then Cake notes, then +.', 'Write down the flavour, theme, colours, allergies and budget.', 'Link the note to a customer or an order.']],
-    ['reviews', '⭐', 'Reviews and review cards', ['Open a delivered order and tap Add review.', 'Tick the box only if the customer agrees to posting.', 'Tap Review card for a picture you can share.']]
+    ['reviews', '⭐', 'Reviews and review cards', ['Tap Tools, then Reviews, then Feedback from WhatsApp.', 'Tap Ask to open the customer’s chat with the question ready.', 'Copy their reply and paste it here, then tap the order. Check the stars for taste, presentation and creator, and save.', 'Tick the box only if the customer agrees to posting. Reviews under 4 stars stay private.', 'Tap Review card for a picture you can share.']]
   ]],
   ['Marketing', [
     ['flyer', '📣', 'Flyer and who to message', ['Tap Tools, then Flyer & outreach.', 'The app suggests customers who have not ordered for a while.', 'Type your new cakes and prices, then tap Make flyer.']],
@@ -428,7 +428,7 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings, help: pageHelp, bulk: pageBulk };
+const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, feedback: pageFeedback, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings, help: pageHelp, bulk: pageBulk };
 const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['calendar', '📅', 'Calendar'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
 const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', calendar: 'calendar', money: 'money' }[r] || 'tools');
 
@@ -757,7 +757,14 @@ forms.remmonth = d => {
   const day = Math.min(28, Math.max(1, Math.round(num(d.day)) || 25)), time = /^\d{2}:\d{2}$/.test(d.time || '') ? d.time : '20:00';
   DB.settings.remDay = day; DB.settings.remTime = time; save(); download('creamycheers-monthly-backup-reminder.ics', monthlyIcs(day, time)); closeSheet(); render(true); toast('Open the downloaded file to add the reminder to your calendar');
 };
-forms.review = d => { const o = DB.orders.find(x => x.id === $('form[data-form=review]').dataset.id); if (!o) return; o.review = { stars: Math.min(5, Math.max(1, Math.round(num(d.stars)) || 5)), text: (d.text || '').trim(), imp: (d.imp || '').trim(), pub: !!d.pub, date: (o.review && o.review.date) || today() }; save(); closeSheet(); render(true); toast('Review saved'); };
+forms.review = d => {
+  const o = DB.orders.find(x => x.id === $('form[data-form=review]').dataset.id); if (!o) return;
+  const one = v => { const n = Math.round(num(v)); return n >= 1 && n <= 5 ? n : 0; }, got = {}; CATS.forEach(([k]) => { if (one(d[k])) got[k] = one(d[k]); });
+  const vals = Object.values(got), all = vals.length ? Math.round(sum(vals) / vals.length) : one(d.stars); if (!all) return toast('Tap the stars first');
+  const pub = !!d.pub && all >= 4; o.review = { stars: all, ...got, text: (d.text || '').trim(), imp: (d.imp || '').trim(), pub, date: (o.review && o.review.date) || today() };
+  const kept = save(), fb = ui.route === 'feedback'; if (fb) ui.fb = null; closeSheet(); if (fb) location.hash = '#/order/' + o.id; else render(true);
+  if (kept) toast(d.pub && !pub ? 'Saved and kept private. Only 4 and 5 star reviews can be posted.' : 'Review saved');
+};
 acts.delphoto = d => confirmSheet('Remove this photo? This cannot be undone.', 'delphoto2', d.id);
 acts.delphoto2 = async d => { const [oid, kind, pid] = d.id.split('|'), o = DB.orders.find(x => x.id === oid); if (!o) return; if (kind === 'r') o.refs = (o.refs || []).filter(r => r.id !== pid); else o.after = (o.after || []).filter(p => p !== pid); await pdel([pid]); save(); closeSheet(); render(true); };
 acts.slidesave = d => { const b = ui.slides && ui.slides[+d.k]; if (b) download(`before-after-${+d.k + 1}.jpg`, b); };
@@ -925,7 +932,7 @@ function pageImport(id) {
 function importFill() {
   const I = ui.imp = ui.imp || emptyImp(), r = readOrder(I.text, I.chat), p = r.pre; I.confirmed = r.confirmed; I.said = r.msgs.filter(m => !r.who || m.who === r.who).map(m => m.text.replace(/\S+\.(?:jpe?g|png|webp) \(file attached\)|<attached: [^>]+>|<Media omitted>/gi, '').trim()).filter(Boolean).join('\n').slice(-400);
   const miss = [['name', 'customer name'], ['cake', 'cake'], ['weight', 'weight'], ['price', 'price'], ['delivery', 'delivery date'], ['time', 'time']].filter(x => !p[x[0]]).map(x => x[1]);
-  orderSheet(null, p, `<div class="banner"><b>Please check everything before you save.</b>${p.delivery ? `<br>Delivery: <b>${esc(longDate(p.delivery))}</b>` : ''}${miss.length ? `<br>Not found: ${esc(miss.join(', '))}` : ''}${r.many.length ? `<br>More than one found, the last is used: ${esc(r.many.join('; '))}` : ''}${r.same ? `<br>⚠️ This customer already has an order for this date (${esc(r.same.cake)}).` : ''}${r.any ? `<br>${r.confirmed ? '✓ The customer wrote that they confirm.' : 'No clear confirmation from the customer, so it is saved as “new”.'}` : ''}${I.photos.length ? `<br>📷 ${Math.min(6, I.photos.length)} photo${I.photos.length > 1 ? 's' : ''} will be added.` : ''}</div>`, true);
+  orderSheet(null, p, `<div class="banner"><b>Please check everything before you save.</b>${p.delivery ? `<br>Delivery: <b>${esc(longDate(p.delivery))}</b>` : ''}${miss.length ? `<br>Not found: ${esc(miss.join(', '))}` : ''}${r.many.length ? `<br>More than one found, the last is used: ${esc(r.many.join('; '))}` : ''}${r.same ? `<br>⚠️ This customer already has an order for this date (${esc(r.same.cake)}).` : ''}${r.any ? `<br>${r.confirmed ? '✓ The customer wrote that they confirm.' : 'No clear confirmation from the customer, so it is saved as “new”.'}` : ''}${I.photos.length ? `<br>📷 ${Math.min(6, I.photos.length)} photo${I.photos.length > 1 ? 's' : ''} will be added.` : ''}</div>${hasFeedback(I) ? '<div class="btns one"><button class="btn sec" type="button" data-act="impfb">⭐ This is feedback, not an order</button></div>' : ''}`, true);
 }
 /* after the order is safely saved, its photos are added */
 async function finishOrder(o, picks, imp) {
@@ -959,7 +966,7 @@ const BULK_MAX = 5000, BULK_COLS = [
   ['cake', 'Cake', /^(cake|cake ?(name|type)|flavou?r|item|product)$/], ['weight', 'Weight (kg)', /^(weight|kg|kgs|size|weight ?(in )?kgs?)$/], ['price', 'Price', /^(price|amount|total|total ?(price|amount)|bill|bill ?amount|rate|cost)$/],
   ['paid', 'Paid', /^(paid|paid ?amount|amount ?paid|received|amount ?received|payment|advance)$/], ['method', 'Paid by', /^(paid ?by|method|payment ?(method|mode)|mode)$/],
   ['delivery', 'Delivery date', /^(delivery|delivery ?date|delivered|delivered ?on)$/], ['time', 'Time', /^(time|delivery ?time)$/], ['date', 'Booked on', /^(booked|booked ?on|booking ?date|order ?date|ordered ?on|date)$/],
-  ['address', 'Address', /^(address|delivery ?address)$/], ['msg', 'Message on cake', /^(message|message ?on ?cake|cake ?message)$/], ['details', 'Details', /^(details|design|description)$/], ['notes', 'Notes', /^(notes?|remarks?|comments?)$/], ['status', 'Status', /^(status|order ?status)$/]];
+  ['address', 'Address', /^(address|delivery ?address)$/], ['msg', 'Message on cake', /^(message|message ?on ?cake|cake ?message)$/], ['details', 'Details', /^(details|design|description)$/], ['notes', 'Notes', /^(notes?|remarks?|comments?)$/], ['status', 'Status', /^(status|order ?status)$/], ['own', 'My rating', /^((my|cake|star) ?)?(rating|ratings|stars)$/]];
 function readTable(text) {
   const t = String(text || '').replace(/^\ufeff/, ''), first = t.split(/\r?\n/).find(x => x.trim()) || '', sep = ['\t', ';', ','].find(c => first.includes(c)) || ',', rows = [];
   let row = [], c = '', q = false;
@@ -1012,7 +1019,7 @@ const bulkMoney = s => { const t = String(s || '').replace(/₹|rs\.?|inr|\/-|,|
 const bulkKey = (who, cake, day, kg) => [String(who).toLowerCase().trim(), String(cake).toLowerCase().trim(), day, num(kg)].join('|');
 /* rows -> { good: [order drafts], bad: [[row number, why]], same, notes } ; nothing is saved here */
 function readBulk(sheets, fullPaid) {
-  const low = s => String(s || '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim(), R = { good: [], bad: [], same: 0, noKg: 0, noPhone: 0, assumed: 0, unknown: [], err: '', used: [], unused: [] }, many = sheets.length > 1;
+  const low = s => String(s || '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim(), R = { good: [], bad: [], same: 0, noKg: 0, noPhone: 0, assumed: 0, own: 0, unknown: [], err: '', used: [], unused: [] }, many = sheets.length > 1;
   const have = new Map(); DB.orders.filter(live).forEach(o => { const c = cust(o.custId), k = bulkKey(c.name, o.cake, o.delivery, o.weight); have.set(k, (have.get(k) || 0) + 1); });
   for (const { name: tab, rows } of sheets) {
   const n0 = R.good.length;
@@ -1034,11 +1041,12 @@ function readBulk(sheets, fullPaid) {
     const past = delivery < today(), ps = x('paid', 30), st = x('status', 20).toLowerCase(), status = STATUS.includes(st) ? st : /^cancel/.test(st) ? 'cancelled' : past ? 'delivered' : 'confirmed';
     let got = /^(yes|y|paid|full|fully paid|done)$/i.test(ps) ? price : /^(no|n|unpaid|not paid|pending|due|-)$/i.test(ps) ? 0 : ps ? bulkMoney(ps) : NaN;
     if (ps && !Number.isFinite(got)) { bad('paid amount not understood: ' + ps); continue; } if (got > price) { bad('paid is more than the price'); continue; }
+    const rt = x('own', 10), own = rt ? (/^[1-5](?:\.0+)?$/.test(rt) ? parseInt(rt, 10) : /^(?:★️?|⭐️?){1,5}$/.test(rt) ? rt.replace(/️/g, '').length : 0) : 0; if (rt && !own) { bad('rating must be 1 to 5: ' + rt); continue; }
     const k = bulkKey(name, cake, delivery, weight); if (have.get(k)) { have.set(k, have.get(k) - 1); R.same++; continue; }
     if (!ps) { got = past && fullPaid && status !== 'cancelled' ? price : 0; if (past && status !== 'cancelled' && price) R.assumed++; } if (!kg) R.noKg++;
     const rawP = x('phone', 25), ph = /e\+/i.test(rawP) ? '' : rawP.replace(/\.0+$/, '').replace(/[^\d+]/g, '').slice(0, 15); if (rawP && ph.replace(/\D/g, '').length < 10) R.noPhone++;
     const mt = x('method', 20), method = /cash/i.test(mt) ? 'Cash' : /bank|neft|imps|transfer/i.test(mt) ? 'Bank' : 'UPI';
-    R.good.push({ name, phone: ph.replace(/\D/g, '').length < 10 ? '' : ph, got, method, o: { cake, details: x('details', 900), weight, price, cc: 0, cn: '', dc: 0, date, delivery, time: bulkTime(x('time', 20)), address: x('address', 160), msg: x('msg', 80), notes: x('notes', 500), src: '', status } });
+    R.good.push({ name, phone: ph.replace(/\D/g, '').length < 10 ? '' : ph, got, method, o: { cake, details: x('details', 900), weight, price, cc: 0, cn: '', dc: 0, date, delivery, time: bulkTime(x('time', 20)), address: x('address', 160), msg: x('msg', 80), notes: x('notes', 500), src: '', status, ...(own ? { own } : {}) } }); if (own) R.own++;
   }
   R.used.push(tab + ': ' + (R.good.length - n0));
   }
@@ -1053,7 +1061,7 @@ function pageBulk() {
     const later = R.good.filter(g => g.o.delivery >= today()).length;
     out = `<div class="card remind" id="bulkOut"><h3>${R.err ? 'Please check the file' : s(n, 'order') + ' ready to add'}</h3>${R.err ? `<p class="out">${esc(R.err)}</p>` : `
     ${n ? `<p class="mut">Delivery dates from <b>${esc(longDate(d[0]))}</b> to <b>${esc(longDate(d[d.length - 1]))}</b>. Total ${inr(sum(R.good, g => g.o.price))}, paid ${inr(sum(R.good, g => g.got))}.</p>` : ''}
-    <ul class="helpsteps">${say(B.rows.length > 1, 'Orders from each sheet: ' + R.used.join(', ') + (R.unused.length ? '. Not used: ' + R.unused.join(', ') : ''))}${say(R.same, s(R.same, 'row') + ' left out: already in the app')}${say(R.bad.length, s(R.bad.length, 'row') + ' left out: see below')}${say(later, s(later, 'order') + ' for today or later, added as active orders')}${say(R.noKg, s(R.noKg, 'row') + ' had no weight, so 1 kg is used')}${say(R.noPhone, s(R.noPhone, 'phone number') + ' could not be read and will be left empty')}${say(R.unknown.length, 'Columns not used: ' + R.unknown.join(', '))}</ul>
+    <ul class="helpsteps">${say(B.rows.length > 1, 'Orders from each sheet: ' + R.used.join(', ') + (R.unused.length ? '. Not used: ' + R.unused.join(', ') : ''))}${say(R.same, s(R.same, 'row') + ' left out: already in the app')}${say(R.bad.length, s(R.bad.length, 'row') + ' left out: see below')}${say(later, s(later, 'order') + ' for today or later, added as active orders')}${say(R.noKg, s(R.noKg, 'row') + ' had no weight, so 1 kg is used')}${say(R.own, s(R.own, 'order') + ' with your own star rating. These are not counted as customer reviews')}${say(R.noPhone, s(R.noPhone, 'phone number') + ' could not be read and will be left empty')}${say(R.unknown.length, 'Columns not used: ' + R.unknown.join(', '))}</ul>
     ${R.assumed ? `<label class="chk"><input type="checkbox" id="bulkFull"${B.full !== false ? ' checked' : ''}> ${s(R.assumed, 'past order')} with no paid amount: count as fully paid</label>` : ''}
     ${R.good.slice(0, 5).map(g => `<div class="item"><div><b>${esc(g.name)}</b><small>${esc(g.o.cake)} · ${g.o.weight} kg · ${esc(longDate(g.o.delivery))}</small></div><div class="r">${pill(g.o.status)}<small>${inr(g.o.price)}</small></div></div>`).join('')}${n > 5 ? `<div class="note">and ${n - 5} more</div>` : ''}
     ${R.bad.length ? `<h3>Rows left out</h3>${R.bad.slice(0, 20).map(b => `<div class="note">${esc(b[0])}: ${esc(b[1])}</div>`).join('')}${R.bad.length > 20 ? `<div class="note">and ${R.bad.length - 20} more</div>` : ''}` : ''}`}
@@ -1076,7 +1084,7 @@ async function bulkFile(f) {
 }
 acts.bulkread = () => { const t = $('#bulkText').value; if (!t.trim()) return toast('Paste your rows first'); showBulk([{ name: '', rows: readTable(t) }]); };
 acts.bulkclear = () => { ui.bulk = null; render(); };
-acts.bulktpl = () => download('creamycheers-past-orders.csv', new Blob(['\ufeff' + BULK_COLS.map(c => c[1]).join(',') + '\r\nEXAMPLE (this row is skipped),9000000000,Chocolate Truffle,1,900,900,UPI,25/12/2026,17:00,20/12/2026,,Happy Birthday,,,delivered\r\n'], { type: 'text/csv' }));
+acts.bulktpl = () => download('creamycheers-past-orders.csv', new Blob(['\ufeff' + BULK_COLS.map(c => c[1]).join(',') + '\r\nEXAMPLE (this row is skipped),9000000000,Chocolate Truffle,1,900,900,UPI,25/12/2026,17:00,20/12/2026,,Happy Birthday,,,delivered,5\r\n'], { type: 'text/csv' }));
 acts.bulkadd = () => {
   const R = ui.bulk && ui.bulk.res; if (!R || !R.good.length) return; ui.bulk = null; /* a second quick tap finds nothing to add */
   const id = uid(), no = DB.orders.length, nc = DB.customers.length, was = JSON.stringify([DB.settings.nos || null, DB.settings.lastLoad || null]), byPhone = new Map(), byName = new Map(), filled = [];
@@ -1099,6 +1107,86 @@ acts.bulkundo2 = () => {
   months.forEach(k => { DB.settings.nos[k] = Math.max(0, ...DB.orders.filter(o => String(o.no).startsWith(k + '-')).map(o => +o.no.slice(9) || 0)); });
   delete DB.settings.lastLoad; save(); closeSheet(); render(); toast(gone.length + ' orders removed');
 };
+
+/* ---------- three ratings on every order, and feedback read from a WhatsApp chat that is shared or pasted ----------
+   The app only suggests stars; the owner checks them. Low ratings are kept as they are and stay private. */
+const CATS = [['taste', 'Taste', 'Cake taste'], ['look', 'Presentation', 'Cake presentation'], ['maker', 'Creator', 'Cake creator']];
+const catsOf = v => CATS.filter(c => v && v[c[0]]);
+const rates = v => !v ? '' : `<div class="rates">${(catsOf(v).length ? catsOf(v).map(c => [c[1], v[c[0]]]) : [['Overall', v.stars]]).map(([l, n]) => `<small>${l} <b>${n}★</b></small>`).join('')}</div>`;
+/* the owner's own stars for an old order: never counted or posted as a customer review */
+const corner = o => o.review ? rates(o.review) : o.own ? `<div class="rates"><small>My rating</small>${CATS.map(c => `<small>${c[1]} <b>${o.own}★</b></small>`).join('')}</div>` : '';
+const starRow = (name, label, val) => `<fieldset class="rate"><legend>${label}</legend>${[1, 2, 3, 4, 5].map(n => `<label><input type="radio" name="${name}" value="${n}" aria-label="${n} star${n > 1 ? 's' : ''}"${val === n ? ' checked' : ''}>★</label>`).join('')}</fieldset>`;
+const askText = o => `Hi ${cust(o.custId).name}, thank you for ordering the ${o.cake} from ${DB.settings.shop}! We would love your feedback. Please give 1 to 5 stars for:\n1. Cake taste\n2. Cake presentation\n3. Cake creator\nand a line about the cake.`;
+const askUrl = o => `https://wa.me/${esc(waNum(cust(o.custId).phone))}?text=${encodeURIComponent(askText(o))}`;
+const NICE = /\b(good|nice|tasty|achh?a|acch?a|chh?an|bad[hi]+ya|sundar|enjoyed|liked)\b|अच्छ|छान|👍|👌/, TOP = /\b((?:very|so|too|really|bahut|bohot|khup|khoop|ekdam) (?:good|nice|tasty|yummy|soft|fresh|beautiful|achh?a|acch?a|chh?an|bad[hi]+ya|mast|sundar)|best|excellent|awesome|amazing|superb?|outstanding|fantastic|wonderful|great|delicious|yumm+y*|loved?|perfect|wow+|mast|zabardast|lajawab|beautiful|mind ?blowing)\b|बहुत (?:अच्छ|बढ़िया|स्वादिष्ट)|खूप (?:छान|मस्त|सुंदर)|मस्त|😍|🥰|🤩|😋|❤/;
+const WORST = /\b(worst|horrible|pathetic|terrible|disgusting|(?:very|so|bahut|khup) (?:bad|kharab|bekar|poor))\b|बहुत खराब/, POOR = /\b(bad|stale|dry|melted|broken|damaged|disappoint\w*|kharaa?b|bekar|vait|too sweet|refund|poor|smell(?:s|ed|ing|y)?|spoil\w*|undercooked|(?:came|was|were|delivered|delivery|arrived|very|so|too) late|complain\w*)\b|खराब|वाईट|👎|😞|😡/, MID = /\b(ok|okay|okay ?ish|average|theek|thik|so ?so|fine)\b|ठीक/;
+const NOT = /\b(?:not|wasn'?t|isn'?t|didn'?t|don'?t|never|nahi+n?)\b[^.!?,\n]{0,14}\b(?:good|nice|tasty|fresh|happy|great|liked?|soft|best|achh?a|acch?a|satisf\w+)\b|\b(?:achh?a|acch?a|chh?an|good|tasty) (?:nahi+n?|navhta|nahi hota)\b/g;
+/* words -> 1 to 5 stars, or 0 when it says nothing about how the cake was */
+function feel(s) {
+  const t = String(s || '').toLowerCase().replace(/’/g, "'").replace(/good (?:morning|night|evening|afternoon|day)|best (?:friends?|wishes|regards|of luck)|no complain\w*|(?:love|lots of love) (?:from|to)\b/g, ' ').replace(/\bnot (?:that |so )?bad\b/g, ' okay '), neg = NOT.test(t); NOT.lastIndex = 0;
+  const p = t.replace(NOT, ' '), top = TOP.test(p), ok = top || NICE.test(p);
+  if (WORST.test(p)) return ok && NICE.test(p.replace(WORST, ' ')) ? 2 : 1;
+  if (neg || POOR.test(p)) return ok ? 3 : 2;
+  return MID.test(p) && !top ? 3 : top ? 5 : ok ? 4 : 0;
+}
+/* stars the customer typed, such as "Taste 5, presentation 4" or "1. 5  2. 4  3. 5" or "4/5" */
+function typedStars(s) {
+  const three = /^\s*([1-5]) ?[,/ ] ?([1-5]) ?[,/ ] ?([1-5])\s*$/m.exec(String(s || '')); if (three) return Object.fromEntries(CATS.map((c, i) => [c[0], +three[i + 1]]));
+  const t = String(s || '').toLowerCase().replace(/\b(\d{1,2}(?:\.\d)?) ?\/ ?10\b/g, (m, a) => +a <= 10 ? String(Math.max(1, +a / 2)) : m).replace(/\b([1-5](?:\.\d)?) ?\/ ?5\b/g, '$1'), n = x => Math.min(5, Math.max(1, Math.floor(+x))), out = {}, N = '([1-5](?:\\.\\d)?)(?![\\d/])';
+  [['taste', 'taste|flavou?r'], ['look', 'presentation|looks?|design|decoration'], ['maker', 'creator|baker|service']].forEach(([k, w]) => { const m = new RegExp('\\b(?:' + w + ')\\b[^\\d\\n,;]{0,12}' + N).exec(t); if (m) out[k] = n(m[1]); });
+  if (!Object.keys(out).length) { const m = new RegExp('(?:^|\\s)1 ?[.):-] ?' + N + '[^\\d]+2 ?[.):-] ?' + N + '[^\\d]+3 ?[.):-] ?' + N).exec(t); if (m) CATS.forEach((c, i) => { out[c[0]] = n(m[i + 1]); }); }
+  if (!Object.keys(out).length) { const m = /\b([1-5](?:\.\d)?) ?(?:stars?|★|⭐)/.exec(t) || /^\s*([1-5](?:\.\d)?)\s*$/m.exec(t), g = /(?:⭐️?|★){1,5}/.exec(t); if (m) out.stars = n(m[1]); else if (g) out.stars = n(g[0].replace(/️/g, '').length); }
+  return out;
+}
+const CATWORD = { taste: /\b(tast\w*|flavou?r|delicious|yumm\w*|sweet|fresh|stale|dry|soft|sponge|cream)\b|स्वाद/i, look: /\b(looks?|looked|looking|design\w*|decorat\w*|presentation|beautiful|colou?rs?|finish\w*)\b/i, maker: /\b(creator|baker|service|you are|you're)\b/i };
+function suggest(text) {
+  const typed = typedStars(text); if (Object.keys(typed).length) return typed; const got = {};
+  String(text).split(/[.!?\n,;]+|\bbut\b|\band\b/i).forEach(p => { const f = feel(p); if (f) CATS.forEach(([k]) => { if (CATWORD[k].test(p)) got[k] = Math.min(got[k] || 5, f); }); });
+  const all = feel(text); if (Object.keys(got).length && !(all && all < 3 && Math.min(...Object.values(got)) > all)) return got;
+  return all ? { stars: all } : {};
+}
+const isMine = w => { const S = DB.settings, low = x => String(x || '').trim().toLowerCase(); return ['you', low(S.owner), low(S.shop), 'creamycheers'].filter(Boolean).includes(low(w)); };
+const plainMsg = t => String(t).replace(/\S+\.(?:jpe?g|png|webp|mp4|opus) \(file attached\)|<attached: [^>]+>|<Media omitted>|<This message was edited>/gi, '').trim();
+/* whose chat is it, and which delivered orders could it be about */
+function readFeedback(text, chat) {
+  const low = x => String(x || '').trim().toLowerCase(), his = readChat(text).filter(m => !isMine(m.who)), names = [...new Set(his.map(m => m.who).filter(Boolean))], who = names.find(n => low(n) === low(chat)) || (names.length === 1 ? names[0] : '') || chat || '';
+  const msgs = his.filter(m => !m.who || m.who === who || !names.includes(who)).map(m => ({ ...m, text: plainMsg(m.text) })).filter(m => m.text), done = DB.orders.filter(o => o.status === 'delivered');
+  const num10 = /^\+?[\d ()-]{8,}$/.test(who) ? waNum(who) : '', first = low(who).split(/\s+/)[0]; let cs = [];
+  if (num10) cs = DB.customers.filter(c => c.phone && waNum(c.phone) === num10); else if (who) { cs = DB.customers.filter(c => low(c.name) === low(who)); if (!cs.length && first.length > 2) cs = DB.customers.filter(c => low(c.name).split(/\s+/)[0] === first); }
+  const ids = new Set(cs.map(c => c.id)), list = (ids.size ? done.filter(o => ids.has(o.custId)) : done.filter(o => !o.review)).sort((a, b) => b.delivery.localeCompare(a.delivery)).slice(0, ids.size ? 20 : 50);
+  return { who, group: names.length > 1 && !names.includes(who), known: ids.size > 0, list, msgs };
+}
+/* the messages sent after this cake was delivered that say something about it */
+function wordsFor(R, o) {
+  const next = R.known ? R.list.filter(x => x.custId === o.custId && x.delivery > o.delivery).map(x => x.delivery).sort()[0] : '', end = addDays(o.delivery, 45);
+  return R.msgs.filter(m => !m.who || (m.day >= o.delivery && m.day <= end && (!next || m.day < next))).map(m => m.text).filter(t => feel(t) || Object.keys(typedStars(t)).length).join('\n').slice(0, 500);
+}
+const hasFeedback = I => { const R = readFeedback(I.text, I.chat); return !R.group && R.known && R.list.some(o => wordsFor(R, o)); };
+function pageFeedback() {
+  const F = ui.fb || { text: '', chat: '' }, R = F.res, wait = DB.orders.filter(o => o.status === 'delivered' && !o.review && cust(o.custId).phone).sort((a, b) => b.delivery.localeCompare(a.delivery)).slice(0, 10);
+  const pickList = R ? `<div class="card remind" id="fbOut"><h3>${R.group ? 'This looks like a group chat' : R.known ? 'Which cake is it about?' : 'Which order is this for?'}</h3>${R.group ? '<p class="note">Please paste only one customer’s messages.</p>' : `<p class="note">${R.known ? 'From ' + esc(R.who) + '. ' : R.who ? 'No customer called ' + esc(R.who) + ' was found. ' : ''}Tap the order. You can check the stars before saving.</p>${R.list.map(o => { const t = wordsFor(R, o); return `<div class="item" data-act="fbpick" data-id="${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><small>${fdate(o.delivery)}${o.no ? ' · ' + esc(o.no) : ''}</small>${R.known ? `<div><small>${t ? '“' + esc(t.slice(0, 90)) + (t.length > 90 ? '…' : '') + '”' : 'No feedback found after this delivery'}</small></div>` : ''}</div><div class="r">${rates(o.review)}<span>›</span></div></div>`; }).join('') || '<div class="empty">No delivered orders to rate.</div>'}`}</div>` : '';
+  const html = `${pickList}<div class="card"><h3>💬 Feedback from WhatsApp</h3><p class="note">In WhatsApp, press and hold the customer's reply, tap Copy, then paste it here. Or export the chat without media and choose the file. It is read on this phone and nothing is uploaded.</p>
+    <textarea id="fbText" rows="5" maxlength="200000" aria-label="Customer's feedback">${esc(F.text.length > 5000 ? '' : F.text)}</textarea>
+    <div class="btns"><button class="btn" data-act="fbfind">Find the feedback</button><button class="btn sec" data-act="fbpaste">📋 Paste</button></div>
+    <label>Or choose an exported chat</label><input type="file" id="fbFile" accept=".txt,.zip,text/plain,application/zip"></div>
+  <div class="card"><h3>Ask for feedback</h3><p class="note">Opens the customer's chat with the question ready. You tap Send.</p>${wait.map(o => `<div class="item plain"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${fdate(o.delivery)}</small></div><a class="btn sec sm" target="_blank" rel="noopener noreferrer" href="${askUrl(o)}">Ask</a></div>`).join('') || '<div class="empty">No one to ask right now.</div>'}</div>`;
+  return { t: 'Feedback', back: 'reviews', html };
+}
+function findFeedback(text, chat) {
+  const R = readFeedback(text, chat); if (!R.msgs.length) return toast('No customer messages found there'); ui.fb = { text, chat, res: R };
+  if (ui.route === 'feedback') render(); else location.hash = '#/feedback';
+}
+acts.fbfind = () => findFeedback($('#fbText').value, '');
+acts.fbpaste = async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Nothing copied yet'); findFeedback(t.slice(0, 200000), ''); } catch (e) { toast('Press and hold in the box, then tap Paste'); } };
+acts.fbpick = d => {
+  const o = DB.orders.find(x => x.id === d.id), R = ui.fb && ui.fb.res; if (!o || !R) return; const text = wordsFor(R, o), old = o.review || {};
+  reviewSheet(o, { ...suggest(text), text: text || old.text || '', imp: old.imp || '', pub: false }, text ? 'Suggested from the message. Please check the stars.' : 'No clear feedback was found, so please tap the stars yourself.');
+};
+acts.impfb = async () => { const I = ui.imp; if (!I) return; const { text, chat } = I; closeSheet(); await clearShare(); findFeedback(text, chat); };
+async function fbFile(f) {
+  try { let t = '', name = f.name; if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) { const z = (await readZip(f, /\.txt$/i))[0]; if (!z) throw new Error('txt'); t = await (await z.get()).text(); name = z.name === '_chat.txt' ? f.name.replace(/\.zip$/i, '.txt') : z.name; } else t = await f.text();
+    const m = /^WhatsApp Chat (?:with|-) (.+?)(?: \(\d+\))?\.txt$/i.exec(name); findFeedback(t.slice(-200000), m ? m[1].trim() : ''); } catch (e) { toast('Could not read that chat. Paste the message instead.'); }
+}
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
@@ -1125,6 +1213,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const id = e.target.id, f = e.target.files;
+  if (id === 'fbFile' && f[0]) { const one = f[0]; e.target.value = ''; await fbFile(one); }
   if (id === 'bulkFile' && f[0]) { const one = f[0]; await bulkFile(one); e.target.value = ''; }
   if (id === 'bulkFull' && ui.bulk) { ui.bulk.full = e.target.checked; render(true); }
   if (id === 'impPhotos' && f.length) { const n = [...f]; e.target.value = ''; await takeFiles(n); render(true); }
@@ -1231,17 +1320,19 @@ function pageReviews() {
   const rs = reviewed().sort((a, b) => b.review.date.localeCompare(a.review.date)), avg = rs.length ? sum(rs, o => o.review.stars) / rs.length : 0;
   const waiting = DB.orders.filter(o => o.status === 'delivered' && !o.review).sort((a, b) => b.delivery.localeCompare(a.delivery));
   const html = `<div class="card"><div class="row"><h3>Customer reviews</h3><b>${rs.length ? avg.toFixed(1) + ' ★' : '—'}</b></div><small>${rs.length} review${rs.length === 1 ? '' : 's'}</small>
-    ${[5, 4, 3, 2, 1].map(n => { const k = rs.filter(o => o.review.stars === n).length; return `<div class="rank"><div class="row"><span>${n} ★</span><small>${k}</small></div>${bar(rs.length ? k / rs.length * 100 : 0)}</div>`; }).join('')}</div>
+    ${[5, 4, 3, 2, 1].map(n => { const k = rs.filter(o => o.review.stars === n).length; return `<div class="rank"><div class="row"><span>${n} ★</span><small>${k}</small></div>${bar(rs.length ? k / rs.length * 100 : 0)}</div>`; }).join('')}${CATS.map(c => { const l = rs.filter(o => o.review[c[0]]); return l.length ? `<div class="row"><span>${c[2]}</span><b>${(sum(l, o => o.review[c[0]]) / l.length).toFixed(1)} ★</b></div>` : ''; }).join('')}</div>
+  <div class="btns one"><button class="btn" data-go="feedback">💬 Feedback from WhatsApp</button></div>
   <div class="card"><h3>Waiting for feedback${waiting.length > 50 ? ' (latest 50 of ' + waiting.length + ')' : ''}</h3>${waiting.slice(0, 50).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${fdate(o.delivery)}</small></div><small>Ask ›</small></div>`).join('') || '<div class="empty">Every delivered order has feedback.</div>'}</div>
-  <div class="card"><h3>All reviews</h3>${rs.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><div class="stars" role="img" aria-label="${o.review.stars} out of 5 stars">${stars(o.review.stars)}</div><small>${esc(o.review.text) || 'No comment'}</small>${o.review.imp ? `<small>To improve: ${esc(o.review.imp)}</small>` : ''}</div><small>${fdate(o.review.date)}</small></div>`).join('') || '<div class="empty">No reviews yet. Open a delivered order and tap Ask for review.</div>'}</div>`;
+  <div class="card"><h3>All reviews</h3>${rs.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><div class="stars" role="img" aria-label="${o.review.stars} out of 5 stars">${stars(o.review.stars)}</div><small>${esc(o.review.text) || 'No comment'}</small>${catsOf(o.review).length ? rates(o.review) : ''}${o.review.imp ? `<small>To improve: ${esc(o.review.imp)}</small>` : ''}</div><small>${fdate(o.review.date)}</small></div>`).join('') || '<div class="empty">No reviews yet. Open a delivered order and tap Ask for review.</div>'}</div>`;
   return { t: 'Reviews', back: 'tools', html };
 }
-function reviewSheet(o) {
-  const v = o.review || { stars: 5, text: '', imp: '', pub: false };
-  openSheet(`<h2>Customer review</h2><form data-form="review" data-id="${esc(o.id)}"><label>Rating</label><select name="stars">${[5, 4, 3, 2, 1].map(n => `<option value="${n}"${v.stars === n ? ' selected' : ''}>${stars(n)} (${n})</option>`).join('')}</select>
+function reviewSheet(o, pre, hint) {
+  const v = pre || o.review || { text: '', imp: '', pub: false }, some = catsOf(v).length;
+  openSheet(`<h2>Customer review</h2>${o.no ? `<p class="mut">${esc(o.no)} · ${esc(cust(o.custId).name)}</p>` : ''}${hint ? `<div class="banner">${esc(hint)}</div>` : ''}<form data-form="review" data-id="${esc(o.id)}">${CATS.map(c => starRow(c[0], c[2], v[c[0]])).join('')}
+    ${starRow('stars', 'Overall, only if they did not rate the three', some ? 0 : v.stars)}
     <label>What did the customer say?</label><textarea name="text" rows="4" maxlength="500">${esc(v.text)}</textarea>
     <label>Note to self: what to improve</label><textarea name="imp" rows="2" maxlength="300">${esc(v.imp)}</textarea>
-    <label class="chk"><input type="checkbox" name="pub"${v.pub ? ' checked' : ''}> The customer is OK with me posting this</label>
+    <label class="chk"><input type="checkbox" name="pub"${v.pub ? ' checked' : ''}> The customer is OK with me posting this (4 or 5 stars only)</label>
     <div class="btns"><button class="btn" type="submit">Save</button>${o.review ? `<button class="btn red" type="button" data-act="delreview" data-id="${esc(o.id)}">Remove</button>` : '<button class="btn sec" type="button" data-act="close">Cancel</button>'}</div></form>`);
 }
 function wrapLines(x, t, maxW) { const out = []; let line = ''; for (const w of t.split(/\s+/)) { const tt = line ? line + ' ' + w : w; if (x.measureText(tt).width > maxW && line) { out.push(line); line = w; } else line = tt; } if (line) out.push(line); return out; }
