@@ -1177,6 +1177,7 @@ function findFeedback(text, chat) {
   const R = readFeedback(text, chat); if (!R.msgs.length) return toast('No customer messages found there'); ui.fb = { text, chat, res: R };
   if (ui.route === 'feedback') render(); else location.hash = '#/feedback';
 }
+acts.rmore = () => { ui.rlimit = (ui.rlimit || 50) + 100; render(true); };
 acts.fbfind = () => findFeedback($('#fbText').value, '');
 acts.fbpaste = async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Nothing copied yet'); findFeedback(t.slice(0, 200000), ''); } catch (e) { toast('Press and hold in the box, then tap Paste'); } };
 acts.fbpick = d => {
@@ -1387,7 +1388,7 @@ function pageReviews() {
     ${[5, 4, 3, 2, 1].map(n => { const k = rs.filter(o => o.review.stars === n).length; return `<div class="rank"><div class="row"><span>${n} ★</span><small>${k}</small></div>${bar(rs.length ? k / rs.length * 100 : 0)}</div>`; }).join('')}${CATS.map(c => { const l = rs.filter(o => o.review[c[0]]); return l.length ? `<div class="row"><span>${c[2]}</span><b>${(sum(l, o => o.review[c[0]]) / l.length).toFixed(1)} ★</b></div>` : ''; }).join('')}</div>
   <div class="btns one"><button class="btn" data-go="feedback">💬 Feedback from WhatsApp</button></div>
   <div class="card"><h3>Waiting for feedback${waiting.length > 50 ? ' (latest 50 of ' + waiting.length + ')' : ''}</h3>${waiting.slice(0, 50).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${fdate(o.delivery)}</small></div><small>Ask ›</small></div>`).join('') || '<div class="empty">Every delivered order has feedback.</div>'}</div>
-  <div class="card"><h3>All reviews</h3>${rs.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><div class="stars" role="img" aria-label="${o.review.stars} out of 5 stars">${stars(o.review.stars)}</div><small>${esc(o.review.text) || 'No comment'}</small>${catsOf(o.review).length ? rates(o.review) : ''}${o.review.imp ? `<small>To improve: ${esc(o.review.imp)}</small>` : ''}</div><small>${fdate(o.review.date)}</small></div>`).join('') || '<div class="empty">No reviews yet. Open a delivered order and tap Ask for review.</div>'}</div>`;
+  <div class="card"><h3>All reviews</h3>${rs.slice(0, ui.rlimit || 50).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><div class="stars" role="img" aria-label="${o.review.stars} out of 5 stars">${stars(o.review.stars)}</div><small>${esc(o.review.text) || 'No comment'}</small>${catsOf(o.review).length ? rates(o.review) : ''}${o.review.imp ? `<small>To improve: ${esc(o.review.imp)}</small>` : ''}</div><small>${fdate(o.review.date)}</small></div>`).join('') || '<div class="empty">No reviews yet. Open a delivered order and tap Ask for review.</div>'}</div>${rs.length > (ui.rlimit || 50) ? `<div class="btns one"><button class="btn sec" data-act="rmore">Show more (${rs.length - (ui.rlimit || 50)} left)</button></div>` : ''}`;
   return { t: 'Reviews', back: 'tools', html };
 }
 function reviewSheet(o, pre, hint) {
