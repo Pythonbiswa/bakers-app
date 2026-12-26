@@ -92,8 +92,12 @@ const ui = { route: 'home', id: '', month: mkey(today()), ofilter: 'active', mta
 function toast(msg, important) { if (!important && Date.now() < (toast.hold || 0)) return; if (important) toast.hold = Date.now() + 6000; const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hide'), important ? 6000 : 3200); }
 /* While a form is open, the phone's Back button closes the form instead of leaving the page. */
 let sheetWatch = null;
+function watchBack() {
+  if (sheetWatch || !('CloseWatcher' in window)) return;
+  try { const w = sheetWatch = new CloseWatcher(); w.onclose = () => { if (sheetWatch !== w) return; sheetWatch = null; const f = orderForm(), at = f ? +f.dataset.at : 1; if (at > 1) { showStep(at - 1); watchBack(); } else closeSheet(); }; } catch (e) { sheetWatch = null; }
+}
 function openSheet(html) {
-  if (!sheetWatch && 'CloseWatcher' in window) { try { const w = sheetWatch = new CloseWatcher(); w.onclose = () => { if (sheetWatch === w) { sheetWatch = null; closeSheet(); } }; } catch (e) { sheetWatch = null; } }
+  watchBack();
   $('#sheet').innerHTML = `<div class="sheetbox">${html}</div>`; $('#sheet').classList.remove('hide');
 }
 function closeSheet() { if (sheetWatch) { const w = sheetWatch; sheetWatch = null; w.destroy(); } $('#sheet').classList.add('hide'); $('#sheet').innerHTML = ''; }
@@ -369,26 +373,55 @@ const SOURCES = ['WhatsApp', 'Online form', 'Phone call', 'Walk-in', 'Instagram'
 /* a half-typed new order is kept on this phone for a day, in case Android closes the app (the camera often causes that) */
 function readDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT)); return d && Date.now() - d.t < 864e5 ? d.v : null; } catch (e) { return null; } }
 const dropDraft = () => localStorage.removeItem(DRAFT);
-function keepDraft(f) { const v = Object.fromEntries([...new FormData(f)].filter(x => typeof x[1] === 'string')); v.name = v.cname; v.phone = v.cphone; try { if (v.cname || v.cphone || v.cake || v.details || v.price) localStorage.setItem(DRAFT, JSON.stringify({ t: Date.now(), v })); } catch (e) { /* storage full: no draft */ } }
+function keepDraft(f) { const v = Object.fromEntries([...new FormData(f)].filter(x => typeof x[1] === 'string')); v.name = v.cname; v.phone = v.cphone; v.step = f.dataset.at; try { if (v.cname || v.cphone || v.cake || v.details || v.price) localStorage.setItem(DRAFT, JSON.stringify({ t: Date.now(), v })); } catch (e) { /* storage full: no draft */ } }
+/* The order form has 3 short steps: customer, cake, delivery and payment. It is one form, so nothing typed is lost between steps. */
+const STEPS = ['Customer', 'Cake', 'Delivery & payment'];
 function orderSheet(o, pre, hint, imp) {
   const c = o ? cust(o.custId) : { name: (pre && pre.name) || '', phone: (pre && pre.phone) || '' }, v = o || { cake: '', details: '', weight: 1, price: '', cc: '', cn: '', dc: '', date: today(), delivery: '', time: '17:00', address: '', msg: '', notes: '', ...pre };
-  openSheet(`<h2>${o ? 'Edit order' : 'New order'}</h2>${hint || ''}<form data-form="order" data-id="${o ? esc(o.id) : ''}"${imp ? ' data-imp="1"' : ''}>
-    <label>Order came by</label><select name="src">${opts(v.src || !o ? SOURCES : ['', ...SOURCES], v.src || (o ? '' : 'Phone call'))}</select>
+  openSheet(`<h2 id="stepTitle" tabindex="-1">${o ? 'Edit order' : 'New order'}</h2>
+  <div class="steps">${STEPS.map((t, k) => `<button type="button" data-act="ostep" data-k="${k + 1}"><b>${k + 1}</b>${esc(t)}</button>`).join('')}</div>
+  <form data-form="order" data-id="${o ? esc(o.id) : ''}"${imp ? ' data-imp="1"' : ''}>
+  <div data-step="1">${hint || ''}
     <label>Customer name</label><input name="cname" required list="custlist" maxlength="60" value="${esc(c.name)}"><datalist id="custlist">${DB.customers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
     <label>Phone (10 digits)</label><input name="cphone" inputmode="tel" maxlength="15" value="${esc(c.phone)}">
-    <label>Cake</label><input name="cake" required list="cakelist" maxlength="60" value="${esc(v.cake)}"><datalist id="cakelist">${CAKES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-    <label>Flavour / design details</label><input name="details" maxlength="160" value="${esc(v.details)}">
-    <div class="grid2"><div><label>Weight (kg)</label><input type="number" name="weight" required min="0.25" step="0.25" value="${v.weight}"></div><div><label>Price (₹)</label><input type="number" name="price" required min="0" step="1" value="${v.price}"></div></div>
-    <div class="grid2"><div><label>Customization charges (₹)</label><input type="number" name="cc" min="0" step="1" value="${esc(v.cc || '')}"></div><div><label>Charges are for</label><input name="cn" maxlength="80" value="${esc(v.cn || '')}"></div></div>
-    <label>Delivery charge (₹, none for Yashone Infinitee home pickup)</label><input type="number" name="dc" min="0" step="1" value="${esc(v.dc || '')}">
-    <div class="grid2"><div><label>Booked on</label><input type="date" name="date" required value="${esc(v.date)}"></div><div><label>Delivery date</label><input type="date" name="delivery" required value="${esc(v.delivery)}"></div></div>
-    <label>Delivery time</label><input type="time" name="time" value="${esc(v.time)}">
-    <label>Delivery address</label><input name="address" maxlength="160" value="${esc(v.address)}">
+    <label>Order came by</label><select name="src">${opts(v.src || !o ? SOURCES : ['', ...SOURCES], v.src || (o ? '' : 'Phone call'))}</select></div>
+  <div data-step="2">
+    <div class="grid2 wide1"><div><label>Cake</label><input name="cake" required list="cakelist" maxlength="60" value="${esc(v.cake)}"><datalist id="cakelist">${CAKES.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div><div><label>Weight (kg)</label><input type="number" name="weight" required min="0.25" step="0.25" value="${v.weight}"></div></div>
+    <label>Flavour / design details</label><input name="details" maxlength="900" value="${esc(v.details)}">
     <label>Message on cake</label><input name="msg" maxlength="80" value="${esc(v.msg)}">
-    <label>Notes</label><input name="notes" maxlength="200" value="${esc(v.notes)}">
-    ${o ? '' : `<label>${imp ? 'More photos (optional)' : "Customer's photos (optional, up to 6)"}</label><input type="file" name="photos" accept="image/*" multiple>`}
-    ${o ? '' : `<div class="grid2"><div><label>Advance received (₹)</label><input type="number" name="advance" min="0" step="1" value="${num(v.advance)}"></div><div><label>Method</label><select name="method">${opts(['UPI', 'Cash', 'Bank'], v.method)}</select></div></div>`}
-    <div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="${o || imp ? 'close' : 'dropdraft'}">Cancel</button></div></form>`);
+    ${o ? '' : `<label>${imp ? 'More photos (optional)' : "Customer's photos (optional, up to 6)"}</label><input type="file" name="photos" accept="image/*" multiple>`}</div>
+  <div data-step="3">
+    <div class="grid2"><div><label>Delivery date</label><input type="date" name="delivery" required value="${esc(v.delivery)}"></div><div><label>Time</label><input type="time" name="time" value="${esc(v.time)}"></div></div>
+    <label>Delivery address</label><input name="address" maxlength="160" value="${esc(v.address)}">
+    <div class="${o ? '' : 'grid3'}"><div><label>Price (₹)</label><input type="number" name="price" required min="0" step="1" value="${v.price}"></div>${o ? '' : `<div><label>Advance (₹)</label><input type="number" name="advance" min="0" step="1" value="${num(v.advance) || ''}"></div><div><label>Paid by</label><select name="method">${opts(['UPI', 'Cash', 'Bank'], v.method)}</select></div>`}</div>
+    <details${num(v.cc) || num(v.dc) || v.cn || v.notes ? ' open' : ''}><summary>Extra charges, notes and booking date</summary>
+      <div class="grid2"><div><label>Customization (₹)</label><input type="number" name="cc" min="0" step="1" value="${esc(v.cc || '')}"></div><div><label>Charges are for</label><input name="cn" maxlength="80" value="${esc(v.cn || '')}"></div></div>
+      <div class="grid2"><div><label>Delivery charge (₹)</label><input type="number" name="dc" min="0" step="1" value="${esc(v.dc || '')}"></div><div><label>Booked on</label><input type="date" name="date" required value="${esc(v.date)}"></div></div>
+      <div class="note">No delivery charge is added for Yashone Infinitee home pickup.</div>
+      <label>Notes</label><input name="notes" maxlength="500" value="${esc(v.notes)}"></details>
+    <div class="ototal" id="oTotal" role="status"></div></div>
+  <div class="btns stepbtns"><button class="btn sec" type="button" data-act="oback">Back</button><button class="btn sec" type="button" data-act="${o || imp ? 'close' : 'dropdraft'}">Cancel</button><button class="btn${o ? ' sec' : ''}" type="button" data-act="onext">Next</button><button class="btn" type="submit">Save</button></div></form>`);
+  showStep(Math.min(3, Math.max(1, Math.round(num(v.step)) || 1)));
+}
+const orderForm = () => $('#sheet form[data-form=order]');
+function showStep(n) {
+  const f = orderForm(); if (!f) return; f.dataset.at = n;
+  f.querySelectorAll('[data-step]').forEach(d => d.classList.toggle('hide', +d.dataset.step !== n));
+  $('#sheet').querySelectorAll('.steps button').forEach(b => { const k = +b.dataset.k; b.classList.toggle('on', k === n); b.classList.toggle('done', k < n); if (k === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  const hide = (a, x) => f.querySelector(a).classList.toggle('hide', x);
+  hide('[data-act=oback]', n === 1); hide('[data-act=close],[data-act=dropdraft]', n !== 1); hide('[data-act=onext]', n === 3); hide('[type=submit]', n !== 3 && !f.dataset.id);
+  orderTotal(); $('.sheetbox').scrollTop = 0; $('#stepTitle').focus({ preventScroll: true });
+}
+/* going forward checks the steps being left; the first empty field is shown */
+function goStep(n) {
+  const f = orderForm(); if (!f) return;
+  for (let k = +f.dataset.at; k < n; k++) { const bad = [...f.querySelectorAll('[data-step="' + k + '"] [name]')].find(e => !e.checkValidity()); if (bad) { if (+f.dataset.at !== k) showStep(k); bad.reportValidity(); return; } }
+  showStep(n); if (!f.dataset.id && !f.dataset.imp) keepDraft(f);
+}
+function orderTotal() {
+  const f = orderForm(), b = $('#oTotal'); if (!f || !b) return; const e = f.elements, o = DB.orders.find(x => x.id === f.dataset.id);
+  const t = tot({ price: e.price.value, cc: Math.max(0, num(e.cc.value)), dc: Math.max(0, num(e.dc.value)), address: e.address.value }), p = o ? paid(o) : num(e.advance.value);
+  b.innerHTML = `<span>Total <b>${inr(t)}</b></span><span>${t - p > 0 ? 'To collect' : 'Balance'} <b>${inr(t - p)}</b></span>`;
 }
 function paySheet(id) { const o = DB.orders.find(x => x.id === id); openSheet(`<h2>Payment received</h2><p class="mut">Balance ${inr(bal(o))}</p><form data-form="pay" data-id="${esc(id)}"><label>Amount (₹)</label><input type="number" name="amt" required min="1" step="1" value="${Math.max(0, bal(o))}"><div class="grid2"><div><label>Date</label><input type="date" name="date" required value="${today()}"></div><div><label>Method</label><select name="method"><option>UPI</option><option>Cash</option><option>Bank</option></select></div></div><div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`); }
 function expSheet(e) { const v = e || { date: today(), cat: 'Ingredients', amt: '', note: '', method: 'UPI' }; openSheet(`<h2>${e ? 'Edit cost' : 'Add cost'}</h2><form data-form="exp" data-id="${e ? esc(e.id) : ''}"><label>Category</label><select name="cat">${opts(EXP_CATS, v.cat)}</select><div class="grid2"><div><label>Amount (₹)</label><input type="number" name="amt" required min="1" step="1" value="${v.amt}"></div><div><label>Date</label><input type="date" name="date" required value="${esc(v.date)}"></div></div><label>Paid by</label><select name="method">${opts(['UPI', 'Cash', 'Card', 'Bank'], v.method)}</select><label>Note</label><input name="note" maxlength="120" value="${esc(v.note)}"><div class="btns"><button class="btn" type="submit">Save</button>${e ? `<button class="btn red" type="button" data-act="delexp" data-id="${esc(e.id)}">Delete</button>` : '<button class="btn sec" type="button" data-act="close">Cancel</button>'}</div></form>`); }
@@ -396,6 +429,7 @@ function confirmSheet(msg, act, id) { openSheet(`<h2>Are you sure?</h2><p>${esc(
 
 const acts = {
   close: closeSheet,
+  ostep: d => goStep(+d.k), onext: () => goStep(+orderForm().dataset.at + 1), oback: () => showStep(+orderForm().dataset.at - 1),
   mprev: () => { ui.month = addM(ui.month, -1); render(true); }, mnext: () => { ui.month = addM(ui.month, 1); render(true); },
   ofilter: d => { ui.ofilter = d.k; ui.olimit = 100; render(true); }, omore: () => { ui.olimit = (ui.olimit || 100) + 100; render(true); }, mtab: d => { ui.mtab = d.k; render(true); },
   neworder: () => { const v = readDraft(); orderSheet(null, v, v ? '<div class="banner">This is the order you had not finished. Add any photos again. Tap Cancel to clear it.</div>' : ''); }, dropdraft: () => { dropDraft(); closeSheet(); }, editorder: d => orderSheet(DB.orders.find(o => o.id === d.id)),
@@ -814,9 +848,17 @@ document.addEventListener('click', e => {
   const a = acts[t.dataset.act]; if (a) a(t.dataset, t, e);
 });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target, h = forms[f.dataset.form]; if (h) h(Object.fromEntries(new FormData(f)), f); });
+/* Save pressed with something missing in another step: go there and show it */
+let badStep = false;
+document.addEventListener('invalid', e => {
+  const f = e.target.form; if (!f || f.dataset.form !== 'order' || badStep) return; const st = e.target.closest('[data-step]'), fold = e.target.closest('details'), folded = fold && !fold.open; if (folded) fold.open = true;
+  if (st.classList.contains('hide') || folded) { badStep = true; if (st.classList.contains('hide')) showStep(+st.dataset.step); setTimeout(() => { badStep = false; if (e.target.isConnected) { badStep = true; e.target.reportValidity(); badStep = false; } }); }
+}, true);
+/* the keyboard's Enter key goes to the next step, it never saves half an order */
+document.addEventListener('keydown', e => { const f = e.target.form; if (e.key === 'Enter' && !e.isComposing && f && f.dataset.form === 'order' && e.target.matches('input') && +f.dataset.at < 3) { e.preventDefault(); goStep(+f.dataset.at + 1); } });
 document.addEventListener('input', e => {
   const id = e.target.id;
-  const of = e.target.form; if (of && of.dataset.form === 'order' && !of.dataset.id && !of.dataset.imp) keepDraft(of);
+  const of = e.target.form; if (of && of.dataset.form === 'order') { orderTotal(); if (!of.dataset.id && !of.dataset.imp) keepDraft(of); }
   if (id === 'impText') (ui.imp = ui.imp || emptyImp()).text = e.target.value;
   if (id === 'imgQ') $('#imgQv').textContent = e.target.value;
   if (id === 'vS' || id === 'vE') { $('#' + (id === 'vS' ? 'vSv' : 'vEv')).textContent = (+e.target.value).toFixed(1); const v = $('#vid'); if (v && id === 'vS') v.currentTime = +e.target.value; }

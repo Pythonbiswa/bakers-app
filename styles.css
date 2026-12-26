@@ -110,3 +110,22 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .splash.fade{opacity:0;pointer-events:none}
 .splash .sub{color:#fff;font-weight:700;text-shadow:0 2px 8px #0008;margin-top:auto;text-align:center}
 .splash .btn{max-width:320px;background:linear-gradient(135deg,#e0489a,#7a2fc0);box-shadow:0 8px 22px #0006}
+
+/* ---- 3-step order form ---- */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 6px}
+.steps button{background:none;border:0;border-top:4px solid var(--line);padding:8px 2px 4px;font:inherit;font-size:.8rem;color:var(--mut);cursor:pointer;min-height:44px}
+.steps b{margin-right:5px}
+.steps .on{border-color:var(--pink);color:var(--pink);font-weight:700}
+.steps .done{border-color:var(--pink2)}
+#stepTitle:focus{outline:none}
+.wide1{grid-template-columns:2fr 1fr}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid2>div,.grid3>div{min-width:0}
+.stepbtns{display:flex;margin-top:16px}
+.stepbtns .btn{flex:1}
+.sheet details{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.sheet details[open]{padding-bottom:12px}
+.sheet summary{padding:12px 0;font-weight:600;font-size:.9rem;color:var(--pink);cursor:pointer}
+.ototal{display:flex;justify-content:space-between;background:var(--soft);border-radius:12px;padding:12px;margin-top:12px}
+/* messages move to the top while a form is open, so they never cover its buttons */
+.sheet:not(.hide)~.toast{top:calc(10px + env(safe-area-inset-top));bottom:auto}
