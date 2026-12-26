@@ -254,7 +254,7 @@ function dayNote() {
 
 function pageTools() {
   const tile = (go, ic, l) => `<div class="tile" data-go="${go}"><span>${ic}</span>${l}</div>`;
-  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('settings', '🔒', 'Settings & security')}</div>` };
+  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('settings', '🔒', 'Settings & security')}${tile('help', '❓', 'Help videos')}</div>` };
 }
 
 function pageCustomers() {
@@ -356,6 +356,47 @@ function pageVideo() {
   return { t: 'Video editor', back: 'tools', html };
 }
 
+/* ---------- help: one short silent video per feature, with the same steps in writing ----------
+   The videos are this app's own files (help/<name>.mp4), made with made-up orders. They load only when opened. */
+const HELP = [
+  ['Orders', [
+    ['order', '📞', 'Add a call or walk-in order', ['Tap Orders, then Call / walk-in.', 'Step 1: the customer. Step 2: the cake. Step 3: delivery and payment.', 'Check the total at the bottom and tap Save.']],
+    ['whatsapp', '💬', 'Order from a WhatsApp message', ['Copy the messages in WhatsApp, or share the photo or chat to CC Baker.', 'In the app tap Orders, then From WhatsApp, and paste.', 'Tap Fill the order, check every step, then Save.']],
+    ['online', '🌐', 'Orders from your online form', ['In Settings, tap Connect my form and copy the key into your Google Sheet.', 'New orders then come in when you open the app, or tap Check online form.', 'Open each new order and set the price.']],
+    ['calendar', '📅', 'Calendar and daily cake limit', ['Tap Calendar to see how busy each day is.', 'Tap a day to see its orders, add one, or change the limit for that day.', 'A full day warns you. Pick the next free day, or tap Save anyway.']],
+    ['manage', '🎂', 'Update an order and take payment', ['Tap an order to open it.', 'Tap a status as the cake moves along.', 'Tap Add payment received when the customer pays.', 'Edit order changes any detail.']],
+    ['pictures', '📸', 'Customer photo, finished cake, before and after', ['In the order, tap Add customer photo and type what they asked for.', 'When the cake is ready, tap Add finished cake photo.', 'The before and after slide is made for you to save or share.']]
+  ]],
+  ['Money', [
+    ['home', '🏠', 'Your dashboard', ['Home shows money in, money out, profit and what is still to collect.', 'Use the arrows to see another month.', 'Scroll down for reminders, popular cakes and what is coming up.']],
+    ['money', '💰', 'Costs and profit', ['Payments on orders show here by themselves.', 'Tap + to add a cost, such as ingredients.', 'Use the buttons to see only money in or money out.']],
+    ['invoice', '🧾', 'Make an invoice', ['Open an order and tap Create invoice.', 'Add a delivery charge, discount or tax if you need to, then tap Create.', 'Print it, save it as a PDF, or share it as text.']]
+  ]],
+  ['Customers', [
+    ['customers', '👥', 'Customer list', ['Tap Tools, then Customers.', 'See what each person has spent and still owes.', 'Tap a name to see all their orders.']],
+    ['notes', '📝', 'Cake notes', ['Tap Tools, then Cake notes, then +.', 'Write down the flavour, theme, colours, allergies and budget.', 'Link the note to a customer or an order.']],
+    ['reviews', '⭐', 'Reviews and review cards', ['Open a delivered order and tap Add review.', 'Tick the box only if the customer agrees to posting.', 'Tap Review card for a picture you can share.']]
+  ]],
+  ['Marketing', [
+    ['flyer', '📣', 'Flyer and who to message', ['Tap Tools, then Flyer & outreach.', 'The app suggests customers who have not ordered for a while.', 'Type your new cakes and prices, then tap Make flyer.']],
+    ['trends', '📈', 'Cake trends', ['Search Instagram or YouTube for ideas.', 'Save the good ones to your watchlist with a score.']],
+    ['photos', '🖼️', 'Photo editor', ['Choose up to 60 photos.', 'Pick the size and your watermark, then tap Process photos.', 'Save or share the results.']],
+    ['video', '🎬', 'Video editor', ['Choose a video from your phone.', 'Set where it starts and ends, and add a caption.', 'Tap Export clip and keep the screen open until it is done.']]
+  ]],
+  ['Safety', [
+    ['lock', '🔒', 'Business details and PIN lock', ['In Settings, fill in your shop details. They show on invoices.', 'Tap Set a PIN so other people cannot open the app.']],
+    ['backup', '💾', 'Backup and restore', ['Your orders are only on this phone, so back up every month.', 'Tap Save monthly backup and choose a password you will remember.', 'To get everything back, tap Restore backup and pick the Export backup file.']],
+    ['laptop', '💻', 'See it on your laptop', ['Send the monthly backup to your laptop.', 'On the laptop, open ' + new URL('dashboard.html', location.href).href + ' and add the file.', 'The laptop page only reads the file. It cannot change your orders.']]
+  ]]
+];
+function pageHelp(id) {
+  const all = HELP.flatMap(g => g[1]), k = all.findIndex(v => v[0] === id), v = all[k], next = all[k + 1];
+  if (!v) return { t: 'Help videos', back: 'tools', html: `<div class="note helpnote">Short videos with no sound. They need the internet; the written steps do not.</div>${HELP.map(([g, l]) => `<div class="card"><h3>${esc(g)}</h3>${l.map(x => `<div class="item" data-go="help/${x[0]}"><b>${x[1]} ${esc(x[2])}</b><span>▶️</span></div>`).join('')}</div>`).join('')}` };
+  return { t: v[2], back: 'help', html: `<div class="card"><video id="helpVid" class="helpvid" src="help/${v[0]}.mp4" controls autoplay muted playsinline></video><div class="note hide" id="helpErr" role="status">The video could not load. Check the internet and open this page again. The steps are below.</div></div>
+  <div class="card"><h3>Steps</h3><ol class="helpsteps">${v[3].map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>
+  <div class="btns${next ? '' : ' one'}"><button class="btn sec" data-go="help">All videos</button>${next ? `<button class="btn" data-go="help/${next[0]}">Next video</button>` : ''}</div>` };
+}
+
 function pageSettings() {
   const S = DB.settings, secure = window.isSecureContext, ext = [...new Set(performance.getEntriesByType('resource').map(r => { try { return new URL(r.name).origin; } catch (e) { return ''; } }).filter(o => o && o !== location.origin))];
   const html = `
@@ -386,7 +427,7 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings };
+const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings, help: pageHelp };
 const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['calendar', '📅', 'Calendar'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
 const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', calendar: 'calendar', money: 'money' }[r] || 'tools');
 
@@ -905,6 +946,7 @@ document.addEventListener('click', e => {
   if (t.dataset.go) { location.hash = '#/' + t.dataset.go; return; }
   const a = acts[t.dataset.act]; if (a) a(t.dataset, t, e);
 });
+document.addEventListener('error', e => { if (e.target.id === 'helpVid') { e.target.classList.add('hide'); $('#helpErr').classList.remove('hide'); } }, true);
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target, h = forms[f.dataset.form]; if (h) h(Object.fromEntries(new FormData(f)), f); });
 /* Save pressed with something missing in another step: go there and show it */
 let badStep = false;

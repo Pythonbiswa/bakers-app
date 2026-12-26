@@ -145,3 +145,9 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .dot.some,.dot.full,.dot.off{border:1px solid #0003}
 .daynote{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.85rem;color:var(--mut);margin-top:6px}
 .daynote.full{background:#ffe9e9;color:#8f1f1f;border-radius:12px;padding:6px 6px 6px 12px}
+
+/* ---- help videos ---- */
+.helpnote{margin:0 0 12px}
+.helpvid{display:block;margin:0 auto;width:auto;max-width:100%;height:min(72vh,640px);aspect-ratio:9/16;background:#5b1fa0}
+.helpsteps{margin:0;padding-left:22px}
+.helpsteps li{margin:6px 0;overflow-wrap:anywhere}
