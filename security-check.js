@@ -1,7 +1,7 @@
 // Static safety check for the app files. Run: node security-check.js
 const fs = require('fs');
 const files = ['index.html', 'app.js', 'sw.js', 'styles.css', 'manifest.webmanifest', 'dashboard.html', 'dashboard.js', 'dashboard.css'];
-const ALLOWED = new Set(['https://www.googleapis.com', 'https://i.ytimg.com', 'https://www.instagram.com', 'https://www.youtube.com', 'https://wa.me', 'http://www.w3.org']);
+const ALLOWED = new Set(['https://www.googleapis.com', 'https://script.google.com', 'https://script.googleusercontent.com', 'https://i.ytimg.com', 'https://www.instagram.com', 'https://www.youtube.com', 'https://wa.me', 'http://www.w3.org']);
 let bad = 0; const fail = m => { console.log('FAIL  ' + m); bad++; }; const ok = m => console.log('ok    ' + m);
 const src = Object.fromEntries(files.map(f => [f, fs.readFileSync(f, 'utf8')]));
 const html = src['index.html'] + src['dashboard.html'], js = src['app.js'] + src['sw.js'] + src['dashboard.js'];
@@ -15,6 +15,6 @@ const html = src['index.html'] + src['dashboard.html'], js = src['app.js'] + src
 const urls = [...new Set((Object.values(src).join('\n').match(/https?:\/\/[a-z0-9.\-]+/gi) || []).map(u => u.toLowerCase()))];
 const unknown = urls.filter(u => !ALLOWED.has(u)); unknown.length ? fail('unexpected domains: ' + unknown.join(', ')) : ok('only allow-listed domains: ' + urls.join(', '));
 /XMLHttpRequest|sendBeacon|WebSocket|EventSource/.test(js) ? fail('background network API used') : ok('no sendBeacon / WebSocket / XHR');
-const fetches = (js.match(/fetch\(/g) || []).length; ok(`fetch() calls: ${fetches} (YouTube read-only search x2, service worker cache x1)`);
+const fetches = (js.match(/fetch\(/g) || []).length; ok(`fetch() calls: ${fetches} (YouTube read-only search x2, owner's own order sheet x1, service worker cache x1)`);
 ['package.json', 'node_modules'].forEach(p => fs.existsSync(p) ? fail(p + ' present (third-party code)') : ok('no ' + p + ' (zero third-party dependencies)'));
 console.log(bad ? `\n${bad} problem(s)` : '\nAll checks passed'); process.exit(bad ? 1 : 0);

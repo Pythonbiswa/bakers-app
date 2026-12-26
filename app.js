@@ -118,7 +118,7 @@ function pageHome() {
   const star = s.cakes[0], mx = star ? star.n : 1;
   const html = `
   ${DB.settings.demo ? `<div class="banner">You are looking at <b>demo data</b>. <button class="chip" data-act="cleardemo">Clear demo data</button></div>` : ''}
-  ${reminderCard()}${monthlyCard()}${outreachTile()}
+  ${formCard()}${reminderCard()}${monthlyCard()}${outreachTile()}
   <div class="monthbar"><button class="iconbtn" data-act="mprev" aria-label="Previous month">‹</button><b>${esc(mname(mk))}</b><button class="iconbtn" data-act="mnext" aria-label="Next month">›</button></div>
   <div class="kpis">
     <div class="kpi"><small>Money in</small><b class="in">${inr(s.inn)}</b></div>
@@ -146,7 +146,7 @@ function pageOrders() {
   else if (f === 'all') list.sort((a, b) => b.date.localeCompare(a.date));
   else list = list.filter(o => o.status === f).sort((a, b) => b.date.localeCompare(a.date));
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="ofilter" data-k="${k}">${l}</button>`;
-  const html = `<div class="btns"><button class="btn sec" data-go="import">💬 From WhatsApp</button><button class="btn sec" data-act="neworder">📞 Call / walk-in</button></div><div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
+  const html = `<div class="btns"><button class="btn sec" data-go="import">💬 From WhatsApp</button><button class="btn sec" data-act="neworder">📞 Call / walk-in</button></div>${formKey() ? '<div class="btns one"><button class="btn sec" data-act="formget">🌐 Check online form</button></div>' : ''}<div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
   <div class="card">${list.length ? list.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small></div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>`;
   return { t: 'Orders', html, fab: 'neworder' };
 }
@@ -324,11 +324,13 @@ function pageSettings() {
   <div class="card"><h3>💾 Backup</h3><p class="note">Your data exists only on this phone. If you clear browser data or lose the phone it is gone, so back up often.</p>
     <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn sec" data-act="import">Restore backup</button></div><input type="file" id="impFile" class="hide" accept=".json,application/json">
     <div class="btns one"><button class="btn sec" data-act="persist">Ask phone to keep my data safe</button></div></div>
+  <div class="card"><h3>🌐 Online order form</h3><p class="note">Brings new orders from your online cake form into this app, from your own Google Sheet. Only a secret key is sent.</p>
+    ${formKey() ? '<div class="btns"><button class="btn" data-act="formget">Check now</button><button class="btn sec" data-act="formkeyshow">Show key</button></div><div class="btns one"><button class="btn sec" data-act="formkeyoff">Disconnect</button></div>' : '<div class="btns one"><button class="btn" data-act="formkeynew">Connect my form</button></div>'}</div>
   <form class="card" data-form="yt"><h3>▶️ YouTube key (optional)</h3><p class="note">Only used for the Trends search. Create a free key limited to “YouTube Data API v3”. It is stored only on this phone.</p>
     <input name="yt" type="password" autocomplete="off" placeholder="${S.yt ? 'Key saved – type to replace' : 'Paste key'}" maxlength="80"><div class="btns"><button class="btn" type="submit">Save key</button><button class="btn sec" type="button" data-act="ytclear">Remove key</button></div></form>
   <div class="card"><h3>🛡️ Privacy check</h3><dl class="kv"><dt>Secure context</dt><dd class="${secure ? 'ok' : 'warn'}">${secure ? 'Yes (https/localhost)' : 'No – use https'}</dd>
     <dt>Offline app</dt><dd>${'serviceWorker' in navigator ? 'Supported' : 'Not supported'}</dd>
-    <dt>Allowed sites</dt><dd>Only googleapis.com (YouTube) and i.ytimg.com (thumbnails), enforced by the browser</dd>
+    <dt>Allowed sites</dt><dd>Only YouTube (googleapis.com, i.ytimg.com) and your own Google Sheet (script.google.com, script.googleusercontent.com), enforced by the browser</dd>
     <dt>Contacted this session</dt><dd class="${ext.length ? 'warn' : 'ok'}">${ext.length ? esc(ext.join(', ')) : 'No outside sites'}</dd></dl></div>
   <div class="card"><h3>Data</h3><div class="btns one">${S.demo ? '<button class="btn sec" data-act="cleardemo">Clear demo data</button>' : ''}<button class="btn red" data-act="eraseall">Erase everything on this phone</button></div></div>`;
   return { t: 'Settings', back: 'tools', html };
@@ -359,7 +361,7 @@ function resumeLast() {
 }
 
 /* ---------- forms & actions ---------- */
-const SOURCES = ['WhatsApp', 'Phone call', 'Walk-in', 'Instagram', 'Other'], DRAFT = 'cc_draft';
+const SOURCES = ['WhatsApp', 'Online form', 'Phone call', 'Walk-in', 'Instagram', 'Other'], DRAFT = 'cc_draft';
 /* a half-typed new order is kept on this phone for a day, in case Android closes the app (the camera often causes that) */
 function readDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT)); return d && Date.now() - d.t < 864e5 ? d.v : null; } catch (e) { return null; } }
 const dropDraft = () => localStorage.removeItem(DRAFT);
@@ -418,7 +420,7 @@ const acts = {
   cleardemo: () => confirmSheet('Remove all demo orders, expenses, notes and trends? Your own entries stay.', 'cleardemo2'),
   cleardemo2: () => { const own = new Set(DB.orders.filter(o => !o.d).map(o => o.custId)); DB.customers.forEach(c => { if (own.has(c.id)) delete c.d; }); ['customers', 'orders', 'expenses', 'notes', 'trends', 'invoices'].forEach(k => { DB[k] = DB[k].filter(x => !x.d); }); DB.settings.demo = false; save(); closeSheet(); render(true); toast('Demo data cleared'); },
   eraseall: () => confirmSheet('Erase ALL data on this phone, including your orders and settings? Export a backup first.', 'eraseall2'),
-  eraseall2: () => { localStorage.removeItem(KEY); try { indexedDB.deleteDatabase('cc_photos'); } catch (e) { /* none */ } DB = defaults(); save(); clearShare(); dropDraft(); closeSheet(); location.hash = '#/home'; render(); toast('All data erased'); },
+  eraseall2: () => { localStorage.removeItem(KEY); try { indexedDB.deleteDatabase('cc_photos'); } catch (e) { /* none */ } DB = defaults(); save(); clearShare(); dropDraft(); localStorage.removeItem(FORM_KEY); closeSheet(); location.hash = '#/home'; render(); toast('All data erased'); },
   pinset: () => openSheet(`<h2>Set PIN</h2><form data-form="pin"><label>New PIN (4–6 digits)</label><input name="p1" type="password" inputmode="numeric" pattern="\\d{4,6}" required maxlength="6" autocomplete="off"><label>Repeat PIN</label><input name="p2" type="password" inputmode="numeric" pattern="\\d{4,6}" required maxlength="6" autocomplete="off"><div class="btns"><button class="btn" type="submit">Save PIN</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
   pinoff: () => { DB.settings.pinHash = ''; DB.settings.pinSalt = ''; save(); render(true); toast('PIN removed'); },
   export: () => openSheet(`<h2>Export backup</h2><p class="mut">Add a password to encrypt the file (recommended). Leave empty for a plain file.</p><form data-form="export"><label>Password (optional)</label><input name="pw" type="password" autocomplete="off" maxlength="60"><div class="btns"><button class="btn" type="submit">Export</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
@@ -701,6 +703,40 @@ function readOrder(text, chatName) {
   return { pre, many, confirmed, same, msgs, who, any: msgs.some(m => m.text.trim()) };
 }
 
+/* ---------- orders from the online form: fetched from the owner's own Google Sheet with a secret key ----------
+   Only the key is sent. The key stays on this phone, outside the data, so it is never in a backup file. */
+const FORM_URL = 'https://script.google.com/macros/s/AKfycbzzW4EXCGCJgybTXxUoUJ56Xsa0jm7c89A329wttQmJcT7HlRZZjKRS5yn7BP9d6xNghA/exec', FORM_KEY = 'cc_form_key';
+const formKey = () => localStorage.getItem(FORM_KEY) || '';
+let formAt = 0, formBusy = false;
+function formOrder(r) {
+  const x = k => String(r[k] ?? '').replace(/^'/, '').trim().slice(0, 500), name = x('name').slice(0, 60) || 'Online customer', phone = x('phone').replace(/[^\d+]/g, '').slice(0, 15), pickup = /pickup/i.test(x('delivery'));
+  let c = DB.customers.find(k => phone && k.phone && waNum(k.phone) === waNum(phone)) || DB.customers.find(k => !phone && k.name.toLowerCase() === name.toLowerCase());
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(x('date')) ? x('date') : today(), twin = c && DB.orders.some(o => o.custId === c.id && live(o) && o.delivery === date);
+  if (!c) { c = { id: uid(), name, phone, address: pickup ? '' : x('address').slice(0, 160) }; DB.customers.push(c); }
+  const type = x('cakeType'), fl = x('flavour'), regular = !type || type === 'Regular Cake', line = (l, k) => x(k) ? l + ': ' + x(k) : '';
+  return { id: uid(), ref: x('ref').slice(0, 20), custId: c.id, status: 'new', pay: [], cake: (regular ? fl || type || 'Cake' : type + (fl ? ' - ' + fl : '')).slice(0, 60), weight: Math.min(50, Math.max(0, num(x('weight')))), price: 0, cc: 0, cn: '', dc: 0, date: today(), delivery: date, time: /^\d{2}:\d{2}$/.test(x('time')) ? x('time') : '', address: pickup ? '' : x('address').slice(0, 160), msg: x('message').slice(0, 80), src: 'Online form',
+    details: [line('Occasion', 'occasion'), line('Shape', 'shape'), line('Design', 'design'), line('Allergies', 'allergies'), line('Reference', 'link')].filter(Boolean).join('. ').slice(0, 900),
+    notes: [twin ? 'CHECK: this customer already had an order for this date' : '', pickup ? 'Pickup' : '', x('weight') === '5+' ? 'Weight: 5 kg or more, please ask' : '', line('Budget ₹', 'budget'), x('notes')].filter(Boolean).join('. ').slice(0, 500) };
+}
+async function pullForm(manual) {
+  const key = formKey(); if (!key || formBusy || (!manual && Date.now() - formAt < 5 * 60000)) return; formBusy = true; formAt = Date.now();
+  try {
+    const r = await fetch(FORM_URL, { method: 'POST', body: new URLSearchParams({ action: 'pull', key }), credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) }), j = JSON.parse(await r.text());
+    if (!j || !Array.isArray(j.orders)) throw new Error(j && j.error === 'key' ? 'key' : 'bad');
+    const S = DB.settings, seen = new Set([...(S.formSeen || []), ...DB.orders.map(o => o.ref).filter(Boolean)]), fresh = j.orders.filter(x => x && x.ref && !seen.has(String(x.ref).slice(0, 20)) && seen.add(String(x.ref).slice(0, 20))).slice(0, 100);
+    if (fresh.length) { fresh.forEach(x => { const o = formOrder(x); DB.orders.push(o); (S.formSeen = S.formSeen || []).push(o.ref); }); S.formSeen = S.formSeen.slice(-1000); if (!save()) { DB = load(); return; } }
+    if (fresh.length && $('#sheet').classList.contains('hide') && ['home', 'orders', 'settings'].includes(ui.route)) render(true);
+    if (fresh.length) toast(fresh.length + ' new online order' + (fresh.length > 1 ? 's' : '') + '. Please set the price.'); else if (manual) toast('No new online orders');
+  } catch (e) { if (e.message === 'key') toast('The online form key does not match. Check Settings.'); else if (manual) toast('Could not reach your Google Sheet. Check the internet and the script.'); } finally { formBusy = false; }
+}
+const toPrice = () => DB.orders.filter(o => o.src === 'Online form' && o.status === 'new' && !o.price);
+function formCard() { const l = toPrice(); return l.length ? `<div class="card remind"><h3>🌐 New online orders</h3>${l.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><small>${fdate(o.delivery)} ${esc(ftime(o.time))}</small></div><span class="pill soon">Set price</span></div>`).join('')}</div>` : ''; }
+acts.formget = () => pullForm(true);
+acts.formkeynew = () => { const k = b64e(crypto.getRandomValues(new Uint8Array(24))).replace(/[+/]/g, 'x'); localStorage.setItem(FORM_KEY, k); render(true); acts.formkeyshow(); };
+acts.formkeyshow = () => openSheet(`<h2>Online form key</h2><p class="mut">In your Google Sheet: Extensions › Apps Script › Project Settings › Script Properties. Add a property named <b>APP_KEY</b> with this value. Do not share it: it opens your order list.</p><textarea rows="2" readonly aria-label="Online form key">${esc(formKey())}</textarea><div class="btns"><button class="btn" data-act="formkeycopy">Copy key</button><button class="btn sec" data-act="close">Close</button></div>`);
+acts.formkeycopy = async () => { try { await navigator.clipboard.writeText(formKey()); toast('Key copied'); } catch (e) { toast('Press and hold the key to copy it'); } };
+acts.formkeyoff = () => { localStorage.removeItem(FORM_KEY); render(true); toast('Online form disconnected'); };
+
 /* reads a WhatsApp .zip export without any library: only the chat text and the pictures */
 async function readZip(blob) {
   const v = new DataView(await blob.arrayBuffer()), out = []; let e = v.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('zip');
@@ -777,7 +813,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
 document.addEventListener('input', e => {
   const id = e.target.id;
   const of = e.target.form; if (of && of.dataset.form === 'order' && !of.dataset.id && !of.dataset.imp) keepDraft(of);
-  if (id === 'impText' && ui.imp) ui.imp.text = e.target.value;
+  if (id === 'impText') (ui.imp = ui.imp || emptyImp()).text = e.target.value;
   if (id === 'imgQ') $('#imgQv').textContent = e.target.value;
   if (id === 'vS' || id === 'vE') { $('#' + (id === 'vS' ? 'vSv' : 'vEv')).textContent = (+e.target.value).toFixed(1); const v = $('#vid'); if (v && id === 'vS') v.currentTime = +e.target.value; }
 });
@@ -968,13 +1004,13 @@ function showLock() {
   $('#lock').classList.remove('hide');
 }
 let hiddenAt = 0;
-document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); saveLast(); } else if (DB.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60000) showLock(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); saveLast(); } else { if (DB.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60000) showLock(); pullForm(); } });
 
 window.addEventListener('hashchange', route);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
 /* opening screen: the CreamyCheers badge, tap to skip or it fades after 3 seconds */
 const sp = $('#splash');
 if (sp) { const hide = () => { sp.classList.add('fade'); setTimeout(() => sp.remove(), 600); }; sp.addEventListener('click', hide); setTimeout(hide, 3000); }
-showLock(); resumeLast(); route();
+showLock(); resumeLast(); route(); pullForm();
 { const r = reminders(), n = r.today.length + r.overdue.length; if (n) setTimeout(() => toast(r.today.length ? `You have ${r.today.length} deliver${r.today.length > 1 ? 'ies' : 'y'} today` : `${n} order${n > 1 ? 's are' : ' is'} late`), 3500); }
 })();
