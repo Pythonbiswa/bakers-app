@@ -254,7 +254,7 @@ function dayNote() {
 
 function pageTools() {
   const tile = (go, ic, l) => `<div class="tile" data-go="${go}"><span>${ic}</span>${l}</div>`;
-  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('bulk', '📥', 'Past orders')}${tile('settings', '🔒', 'Settings & security')}${tile('help', '❓', 'Help videos')}</div>` };
+  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('myvideos', '📺', 'Instagram &amp; YouTube')}${tile('bulk', '📥', 'Past orders')}${tile('settings', '🔒', 'Settings & security')}${tile('help', '❓', 'Help videos')}</div>` };
 }
 
 function pageCustomers() {
@@ -382,6 +382,7 @@ const HELP = [
     ['flyer', '📣', 'Flyer and who to message', ['Tap Tools, then Flyer & outreach.', 'The app suggests customers who have not ordered for a while.', 'Type your new cakes and prices, then tap Make flyer.']],
     ['trends', '📈', 'Cake trends', ['Search Instagram or YouTube for ideas.', 'Save the good ones to your watchlist with a score.']],
     ['photos', '🖼️', 'Photo editor', ['Choose up to 60 photos.', 'Pick the size and your watermark, then tap Process photos.', 'Save or share the results.']],
+    ['myvideos', '📺', 'Play all your reels and videos', ['Tap Tools, then Instagram & YouTube.', 'Choose your reels, or a whole folder on a laptop, then tap Play all. They play one after another.', 'For YouTube, save your channel link and tap Play all on YouTube.']],
     ['video', '🎬', 'Video editor', ['Choose a video from your phone.', 'Set where it starts and ends, and add a caption.', 'Tap Export clip and keep the screen open until it is done.']]
   ]],
   ['Safety', [
@@ -428,7 +429,7 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, feedback: pageFeedback, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings, help: pageHelp, bulk: pageBulk };
+const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, feedback: pageFeedback, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, myvideos: pageMyVideos, settings: pageSettings, help: pageHelp, bulk: pageBulk };
 const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['calendar', '📅', 'Calendar'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
 const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', calendar: 'calendar', money: 'money' }[r] || 'tools');
 
@@ -440,7 +441,7 @@ function render(keep) {
   window.scrollTo(0, keep ? y : 0);
   bindAfter();
 }
-function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); if (tabOf(ui.route) === ui.route) ui.oback = ui.route === 'calendar' ? 'calendar' : 'orders'; closeSheet(); render(); saveLast(); if (ui.route === 'import') loadShare(); }
+function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); if (tabOf(ui.route) === ui.route) ui.oback = ui.route === 'calendar' ? 'calendar' : 'orders'; closeSheet(); render(); saveLast(); if (ui.route === 'import') loadShare(); if (ui.route === 'myvideos' && ui.vq) showReel(ui.vq.i, false); }
 /* Android can close the app in the background. Reopening within 30 minutes returns to the same page, with Home behind it. */
 const LAST = 'cc_last', LAST_MS = 30 * 60000;
 function saveLast() { try { localStorage.setItem(LAST, JSON.stringify({ h: ui.route + (ui.id ? '/' + ui.id : ''), t: Date.now() })); } catch (e) { /* storage full: opens on Home */ } }
@@ -1188,6 +1189,67 @@ async function fbFile(f) {
     const m = /^WhatsApp Chat (?:with|-) (.+?)(?: \(\d+\))?\.txt$/i.exec(name); findFeedback(t.slice(-200000), m ? m[1].trim() : ''); } catch (e) { toast('Could not read that chat. Paste the message instead.'); }
 }
 
+/* ---------- my videos: play all reels from this device one by one, and open the YouTube channel's full list ----------
+   No sign-in here. Chosen files are only played, never copied or uploaded, and are forgotten when the app closes. */
+function ytList(s) {
+  s = String(s || '').trim(); let m;
+  if ((m = /[?&]list=([\w-]{10,60})/.exec(s)) || (m = /^((?:PL|UU)[\w-]{10,60})$/.exec(s))) return { list: m[1] };
+  if ((m = /(?:^|\/channel\/)(UC[\w-]{22})(?![\w-])/.exec(s))) return { list: 'UU' + m[1].slice(2) };
+  if ((m = /(?:^|youtube\.com\/)@([\w.-]{2,40})/.exec(s))) return { handle: m[1] };
+  return null;
+}
+const igName = s => { const m = /(?:instagram\.com\/|^@?)([\w.]{1,30})\/?(?:[?#].*)?$/.exec(String(s || '').trim()); return m ? m[1] : ''; };
+const isVideo = f => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv)$/i.test(f.name);
+const SORTS = { old: ['Oldest first', (a, b) => a.lastModified - b.lastModified], new: ['Newest first', (a, b) => b.lastModified - a.lastModified], name: ['By name', (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })] };
+function pageMyVideos() {
+  const S = DB.settings, Y = ytList(S.ytch), V = ui.vq, L = ui.ytAll, ig = igName(S.insta);
+  const first = L && !L.err && L.items[0], url = first ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(first.id) + '&list=' + encodeURIComponent(L.list) : Y ? (Y.list ? 'https://www.youtube.com/playlist?list=' + encodeURIComponent(Y.list) : 'https://www.youtube.com/@' + encodeURIComponent(Y.handle) + '/videos') : '';
+  const html = `<div class="card"><h3>📷 Instagram reels</h3><p class="note">Instagram has no “play all”, so choose the reels saved on this device. They play here one after another. Nothing is uploaded.</p>
+    ${V && V.files.length ? `<video id="reel" class="helpvid" controls playsinline></video><p class="mut" id="reelNow" role="status"></p>
+    <div class="btns"><button class="btn sec" data-act="reelprev">‹ Previous</button><button class="btn sec" data-act="reelnext">Next ›</button></div>
+    <div class="btns one"><button class="btn" data-act="reelall">▶ Play all (${V.files.length})</button></div>
+    <label>Order</label><select id="reelSort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${V.sort === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
+    <div class="reels">${V.files.map((f, i) => `<button class="item" data-act="reelgo" data-k="${i}"><span>${i + 1}. ${esc(f.name)}</span></button>`).join('')}</div>` : ''}
+    <label>Choose videos</label><input type="file" id="reelFiles" accept="video/*" multiple>
+    <div class="folder"><label>Or a whole folder</label><input type="file" id="reelFolder" webkitdirectory multiple></div>
+    ${ig ? `<div class="btns one"><a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/${esc(ig)}/">Open @${esc(ig)} on Instagram</a></div>` : ''}</div>
+  <div class="card"><h3>▶️ YouTube</h3>${Y ? `<p class="note">${first ? 'Starts with the first video below and carries on through the list, on YouTube.' : Y.list ? 'Opens all your videos on YouTube. Tap Play all there and they play one after another.' : 'Opens your channel’s videos on YouTube. For a Play all list, paste your channel link with /channel/UC… below, or save a YouTube key in Settings.'}</p>
+    <div class="btns one"><a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(url)}">▶ Play all on YouTube</a></div>
+    ${S.yt ? '<div class="btns one"><button class="btn sec" data-act="ytall">Show my videos here</button></div>' : ''}
+    ${L ? (L.err ? `<p class="out">${esc(L.err)}</p>` : `<div class="note">${L.items.length} videos</div>` + L.items.map(v => `<a class="item ytitem" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}&amp;list=${encodeURIComponent(L.list)}"><div class="row"><img class="thumb" alt="" src="${esc(v.thumb)}"><div><b>${esc(v.title)}</b><small>${fdate(v.date)}</small></div></div></a>`).join('')) : ''}` : '<div class="empty">Add your channel link below.</div>'}</div>
+  <form class="card" data-form="vids"><h3>My accounts</h3><label>YouTube channel link</label><input name="ytch" maxlength="200" placeholder="https://www.youtube.com/channel/UC…" value="${esc(S.ytch || '')}"><label>Instagram name</label><input name="insta" maxlength="100" placeholder="yourshop" value="${esc(S.insta || '')}"><div class="btns one"><button class="btn" type="submit">Save</button></div><div class="note">Only the names are kept, on this device. No password is needed.</div></form>`;
+  return { t: 'Instagram & YouTube', back: 'tools', html };
+}
+function takeReels(files) {
+  const list = [...files].filter(isVideo); if (!list.length) return toast('No videos found there');
+  const sort = (ui.vq && ui.vq.sort) || 'old'; ui.vq = { files: list.sort(SORTS[sort][1]).slice(0, 1000), sort, i: 0, bad: 0 }; if (ui.route === 'myvideos') { render(); showReel(0, false); }
+}
+function showReel(i, play) {
+  const V = ui.vq, v = $('#reel'); if (!V || !v || !V.files[i]) return; V.i = i; if (V.url) URL.revokeObjectURL(V.url); V.url = URL.createObjectURL(V.files[i]); v.src = V.url;
+  $('#reelNow').textContent = (i + 1) + ' of ' + V.files.length + ': ' + V.files[i].name; document.querySelectorAll('.reels .item').forEach((b, k) => { b.classList.toggle('on', k === i); if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  if (play) v.play().catch(() => { /* a file that cannot play is handled by its error event */ });
+}
+acts.reelall = () => { ui.vq.bad = 0; showReel(0, true); $('#reel').scrollIntoView({ block: 'center' }); };
+acts.reelgo = d => { ui.vq.bad = 0; showReel(+d.k, true); $('#reel').scrollIntoView({ block: 'center' }); };
+acts.reelnext = () => showReel((ui.vq.i + 1) % ui.vq.files.length, true);
+acts.reelprev = () => showReel((ui.vq.i + ui.vq.files.length - 1) % ui.vq.files.length, true);
+document.addEventListener('ended', e => { const V = ui.vq; if (e.target.id !== 'reel' || !V) return; V.bad = 0; if (V.i + 1 < V.files.length) showReel(V.i + 1, true); else $('#reelNow').textContent = 'That was the last one. Tap Play all to start again.'; }, true);
+document.addEventListener('error', e => { const V = ui.vq; if (e.target.id !== 'reel' || !V) return; const name = V.files[V.i].name; V.bad++; if (V.i + 1 < V.files.length) { toast('Skipped ' + name + ': this browser cannot play it'); showReel(V.i + 1, true); } else $('#reelNow').textContent = 'This browser cannot play ' + name; }, true);
+forms.vids = d => { const y = d.ytch.trim(), g = d.insta.trim(); if (y && !ytList(y)) return toast('That is not a YouTube channel link'); if (g && !igName(g)) return toast('That is not an Instagram name'); DB.settings.ytch = y; DB.settings.insta = g; ui.ytAll = null; const kept = save(); keepReel(); if (kept) toast('Saved'); };
+/* draws the page again without losing the chosen reel */
+const keepReel = () => { render(true); if (ui.vq) showReel(ui.vq.i, false); };
+acts.ytall = async () => {
+  const S = DB.settings, Y = ytList(S.ytch); if (!Y || !S.yt) return; ui.ytAll = { err: 'Loading…' }; keepReel();
+  try {
+    const get = async (what, q) => { const r = await fetch('https://www.googleapis.com/youtube/v3/' + what + '?' + new URLSearchParams({ ...q, key: S.yt }), { referrerPolicy: 'no-referrer', credentials: 'omit' }), j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'Request failed'); return j; };
+    let list = Y.list; if (!list) { const j = await get('channels', { part: 'contentDetails', forHandle: '@' + Y.handle }); if (!(j.items || [])[0]) throw new Error('channel not found'); list = j.items[0].contentDetails.relatedPlaylists.uploads; }
+    const items = []; let page = '';
+    do { const j = await get('playlistItems', { part: 'snippet', maxResults: 50, playlistId: list, ...(page ? { pageToken: page } : {}) }); (j.items || []).forEach(i => { const s = i.snippet, t = s.thumbnails || {}; if (Object.keys(t).length) items.push({ id: s.resourceId.videoId, title: s.title, date: String(s.publishedAt || '').slice(0, 10), thumb: (t.medium || t.default).url }); }); page = j.nextPageToken; } while (page && items.length < 500);
+    ui.ytAll = items.length ? { list, items } : { err: 'No videos on this channel yet.' };
+  } catch (e) { ui.ytAll = { err: 'Could not load: ' + e.message }; }
+  if (ui.route === 'myvideos') { const v = $('#reel'), busy = v && !v.paused; if (busy) toast('Your YouTube list is ready. Open this page again to see it.'); else keepReel(); }
+};
+
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go],[data-act]'); if (!t) return;
@@ -1213,6 +1275,8 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const id = e.target.id, f = e.target.files;
+  if ((id === 'reelFiles' || id === 'reelFolder') && f.length) { const l = [...f]; e.target.value = ''; takeReels(l); }
+  if (id === 'reelSort' && ui.vq) { const V = ui.vq, now = V.files[V.i]; V.sort = e.target.value; V.files.sort(SORTS[V.sort][1]); V.i = V.files.indexOf(now); keepReel(); }
   if (id === 'fbFile' && f[0]) { const one = f[0]; e.target.value = ''; await fbFile(one); }
   if (id === 'bulkFile' && f[0]) { const one = f[0]; await bulkFile(one); e.target.value = ''; }
   if (id === 'bulkFull' && ui.bulk) { ui.bulk.full = e.target.checked; render(true); }
