@@ -4,6 +4,7 @@ cc-baker-backup-*.json
 *_photos.json
 *.dat
 *.csv
+*.xlsx
 backups/
 # local-only folders and secrets
 .env

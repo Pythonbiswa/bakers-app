@@ -33,7 +33,7 @@ function load() {
   const d = defaults(); seed(d); return d;
 }
 let DB = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); return true; } catch (e) { toast('NOT saved: storage is full. Export a backup and remove photos from old cake notes.', 1); } }
+function save() { numberOrders(); try { localStorage.setItem(KEY, JSON.stringify(DB)); return true; } catch (e) { toast('NOT saved: storage is full. Export a backup and remove photos from old cake notes.', 1); } }
 
 function seed(d) {
   d.settings.demo = true;
@@ -155,7 +155,7 @@ function pageOrders() {
   else list = list.filter(o => o.status === f).sort((a, b) => b.date.localeCompare(a.date));
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="ofilter" data-k="${k}">${l}</button>`;
   const html = `<div class="btns"><button class="btn sec" data-go="import">💬 From WhatsApp</button><button class="btn sec" data-act="neworder">📞 Call / walk-in</button></div>${formKey() ? '<div class="btns one"><button class="btn sec" data-act="formget">🌐 Check online form</button></div>' : ''}<div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
-  <div class="card">${list.length ? list.slice(0, ui.olimit || 100).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small></div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>${list.length > (ui.olimit || 100) ? `<div class="btns one"><button class="btn sec" data-act="omore">Show more (${list.length - (ui.olimit || 100)} left)</button></div>` : ''}`;
+  <div class="card">${list.length ? list.slice(0, ui.olimit || 100).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small>${o.no ? `<small>${esc(o.no)}</small>` : ''}</div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>${list.length > (ui.olimit || 100) ? `<div class="btns one"><button class="btn sec" data-act="omore">Show more (${list.length - (ui.olimit || 100)} left)</button></div>` : ''}`;
   return { t: 'Orders', html, fab: 'neworder' };
 }
 
@@ -166,7 +166,7 @@ function pageOrder(id) {
   const msg = `Hi ${c.name}, this is ${DB.settings.shop} about your ${o.cake} (${o.weight} kg) for ${fdate(o.delivery)}.`;
   const html = `
   <div class="card"><div class="row"><h3>${esc(o.cake)} · ${o.weight} kg</h3>${pill(o.status)}</div>
-    <dl class="kv"><dt>Customer</dt><dd>${esc(c.name)}</dd><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Delivery</dt><dd>${fdate(o.delivery)} ${esc(ftime(o.time))}</dd>
+    <dl class="kv">${o.no ? `<dt>Order no.</dt><dd><b>${esc(o.no)}</b></dd>` : ''}<dt>Customer</dt><dd>${esc(c.name)}</dd><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Delivery</dt><dd>${fdate(o.delivery)} ${esc(ftime(o.time))}</dd>
     ${o.address ? `<dt>Address</dt><dd>${esc(o.address)}</dd>` : ''}${o.details ? `<dt>Details</dt><dd>${esc(o.details)}</dd>` : ''}${o.msg ? `<dt>Cake message</dt><dd>${esc(o.msg)}</dd>` : ''}${o.notes ? `<dt>Notes</dt><dd>${esc(o.notes)}</dd>` : ''}<dt>Booked</dt><dd>${fdate(o.date)}${o.src ? ' · ' + esc(o.src) : ''}</dd></dl>
     <div class="btns">${c.phone ? `<a class="btn sec" href="tel:${esc(c.phone)}">📞 Call</a><a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(waNum(c.phone))}?text=${encodeURIComponent(msg)}">💬 WhatsApp</a>` : ''}</div>
     <div class="note">WhatsApp opens on your tap; nothing is sent automatically.</div></div>
@@ -254,7 +254,7 @@ function dayNote() {
 
 function pageTools() {
   const tile = (go, ic, l) => `<div class="tile" data-go="${go}"><span>${ic}</span>${l}</div>`;
-  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('settings', '🔒', 'Settings & security')}${tile('help', '❓', 'Help videos')}</div>` };
+  return { t: 'Tools', html: `<div class="tiles">${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('bulk', '📥', 'Past orders')}${tile('settings', '🔒', 'Settings & security')}${tile('help', '❓', 'Help videos')}</div>` };
 }
 
 function pageCustomers() {
@@ -264,7 +264,7 @@ function pageCustomers() {
 function pageCustomer(id) {
   const c = DB.customers.find(x => x.id === id); if (!c) return { t: 'Customer', back: 'customers', html: '<div class="empty">Not found.</div>' };
   const os = DB.orders.filter(o => o.custId === id).sort((a, b) => b.date.localeCompare(a.date));
-  return { t: c.name, back: 'customers', html: `<div class="card"><dl class="kv"><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Orders</dt><dd>${os.length}</dd><dt>Paid so far</dt><dd>${inr(sum(os.filter(live), paid))}</dd></dl></div><div class="card"><h3>Orders</h3>${os.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(o.cake)} · ${o.weight} kg</b><small>${fdate(o.date)}</small></div>${pill(o.status)}</div>`).join('')}</div>` };
+  return { t: c.name, back: 'customers', html: `<div class="card"><dl class="kv"><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Orders</dt><dd>${os.length}</dd><dt>Paid so far</dt><dd>${inr(sum(os.filter(live), paid))}</dd></dl></div><div class="card"><h3>Orders</h3>${os.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(o.cake)} · ${o.weight} kg</b><small>${fdate(o.date)}${o.no ? ' · ' + esc(o.no) : ''}</small></div>${pill(o.status)}</div>`).join('')}</div>` };
 }
 
 function invTotals(inv) {
@@ -280,7 +280,7 @@ function pageInvoice(id) {
   const o = DB.orders.find(x => x.id === i.orderId), t = invTotals(i), p = o ? paid(o) : 0, S = DB.settings;
   const text = `${S.shop} invoice ${i.no}\n${i.lines.map(l => `${l.d}: ${inr(l.q * l.r)}`).join('\n')}\nTotal: ${inr(t.total)}\nPaid: ${inr(p)}\nBalance: ${inr(t.total - p)}${S.upi ? `\nPay by UPI: ${S.upi}` : ''}`;
   ui.shareText = text; ui.shareNo = i.no; ui.sharePhone = i.cust.phone;
-  const html = `<div class="invoice"><div class="row"><div><h2>${esc(S.shop)}</h2><small>${esc(S.owner)} ${esc(S.phone)}<br>${esc(S.address)}${S.fssai ? '<br>FSSAI: ' + esc(S.fssai) : ''}</small></div><div class="r"><b>INVOICE</b><br>${esc(i.no)}<br><small>${fdate(i.date)}</small></div></div>
+  const html = `<div class="invoice"><div class="row"><div><h2>${esc(S.shop)}</h2><small>${esc(S.owner)} ${esc(S.phone)}<br>${esc(S.address)}${S.fssai ? '<br>FSSAI: ' + esc(S.fssai) : ''}</small></div><div class="r"><b>INVOICE</b><br>${esc(i.no)}<br><small>${fdate(i.date)}${o && o.no ? '<br>Order ' + esc(o.no) : ''}</small></div></div>
     <p><small>Bill to</small><br><b>${esc(i.cust.name)}</b> ${esc(i.cust.phone)}</p>
     <table><tr><th>Item</th><th class="num">Qty</th><th class="num">Amount</th></tr>${i.lines.map(l => `<tr><td>${esc(l.d)}</td><td class="num">${l.q}</td><td class="num">${inr(l.q * l.r)}</td></tr>`).join('')}
     <tr><td colspan="2">Subtotal</td><td class="num">${inr(t.sub)}</td></tr>${i.discount ? `<tr><td colspan="2">Discount</td><td class="num">− ${inr(i.discount)}</td></tr>` : ''}${i.taxPct ? `<tr><td colspan="2">Tax ${i.taxPct}%</td><td class="num">${inr(t.tax)}</td></tr>` : ''}
@@ -363,6 +363,7 @@ const HELP = [
     ['order', '📞', 'Add a call or walk-in order', ['Tap Orders, then Call / walk-in.', 'Step 1: the customer. Step 2: the cake. Step 3: delivery and payment.', 'Check the total at the bottom and tap Save.']],
     ['whatsapp', '💬', 'Order from a WhatsApp message', ['Copy the messages in WhatsApp, or share the photo or chat to CC Baker.', 'In the app tap Orders, then From WhatsApp, and paste.', 'Tap Fill the order, check every step, then Save.']],
     ['online', '🌐', 'Orders from your online form', ['In Settings, tap Connect my form and copy the key into your Google Sheet.', 'New orders then come in when you open the app, or tap Check online form.', 'Open each new order and set the price.']],
+    ['bulk', '📥', 'Load many past orders', ['Tap Tools, then Past orders.', 'Choose your Excel or CSV file, or paste the rows. Customer name, Cake, Price and Delivery date are needed.', 'Check the list, then tap Add. Rows with a problem are left out and shown to you.', 'Made a mistake? Tap Undo this load.']],
     ['calendar', '📅', 'Calendar and daily cake limit', ['Tap Calendar to see how busy each day is.', 'Tap a day to see its orders, add one, or change the limit for that day.', 'A full day warns you. Pick the next free day, or tap Save anyway.']],
     ['manage', '🎂', 'Update an order and take payment', ['Tap an order to open it.', 'Tap a status as the cake moves along.', 'Tap Add payment received when the customer pays.', 'Edit order changes any detail.']],
     ['pictures', '📸', 'Customer photo, finished cake, before and after', ['In the order, tap Add customer photo and type what they asked for.', 'When the cake is ready, tap Add finished cake photo.', 'The before and after slide is made for you to save or share.']]
@@ -427,7 +428,7 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings, help: pageHelp };
+const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings, help: pageHelp, bulk: pageBulk };
 const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['calendar', '📅', 'Calendar'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
 const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', calendar: 'calendar', money: 'money' }[r] || 'tools');
 
@@ -875,12 +876,12 @@ acts.formkeycopy = async () => { try { await navigator.clipboard.writeText(formK
 acts.formkeyoff = () => { localStorage.removeItem(FORM_KEY); render(true); toast('Online form disconnected'); };
 
 /* reads a WhatsApp .zip export without any library: only the chat text and the pictures */
-async function readZip(blob) {
+async function readZip(blob, want = /\.(txt|jpe?g|png|webp)$/i) {
   const v = new DataView(await blob.arrayBuffer()), out = []; let e = v.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('zip');
   let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
   for (let i = 0; i < n && v.getUint32(p, true) === 0x02014b50; i++) {
     const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = new TextDecoder().decode(new Uint8Array(v.buffer, p + 46, nl)).split('/').pop();
-    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); if (full > 25e6 || !/\.(txt|jpe?g|png|webp)$/i.test(name)) continue;
+    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); if (full > 25e6 || !want.test(name)) continue;
     out.push({ name, get: async () => { const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), part = new Blob([new Uint8Array(v.buffer, s, size)]); return how === 0 ? part : new Response(part.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob(); } });
   }
   return out;
@@ -940,6 +941,154 @@ acts.impclear = async () => { await clearShare(); render(); };
 acts.imppaste = async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Nothing copied yet'); const I = ui.imp = ui.imp || emptyImp(); I.text = t.slice(0, 200000); I.chat = ''; render(true); importFill(); } catch (e) { toast('Press and hold in the box, then tap Paste'); } };
 
 
+/* ---------- order numbers: 2026-DEC-0001, by the month the order was booked ----------
+   A number never changes once given and is not used again after a delete. Demo orders get none. */
+function numberOrders() {
+  const l = DB.orders.filter(o => !o.no && !o.d); if (!l.length) return;
+  const n = DB.settings.nos = { ...DB.settings.nos };
+  DB.orders.forEach(o => { const m = /^(\d{4}-[A-Z]{3})-(\d{4,})$/.exec(o.no || ''); if (m && +m[2] > (n[m[1]] || 0)) n[m[1]] = +m[2]; });
+  l.sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(o => {
+    const d = /^\d{4}-(0[1-9]|1[0-2])/.test(o.date || '') ? o.date : today(), k = d.slice(0, 4) + '-' + MONTH_NAMES[+d.slice(5, 7) - 1].slice(0, 3).toUpperCase();
+    n[k] = (n[k] || 0) + 1; o.no = k + '-' + String(n[k]).padStart(4, '0');
+  });
+}
+
+/* ---------- many past orders at once: an Excel or CSV file, or rows pasted from a sheet, read on this phone ---------- */
+const BULK_MAX = 5000, BULK_COLS = [
+  ['name', 'Customer name', /^(customer|customer ?name|name|client|client ?name)$/], ['phone', 'Phone', /^(phone|phone ?(no|number)|mobile|mobile ?(no|number)|contact|contact ?(no|number)|whatsapp|whatsapp ?(no|number))$/],
+  ['cake', 'Cake', /^(cake|cake ?(name|type)|flavou?r|item|product)$/], ['weight', 'Weight (kg)', /^(weight|kg|kgs|size|weight ?(in )?kgs?)$/], ['price', 'Price', /^(price|amount|total|total ?(price|amount)|bill|bill ?amount|rate|cost)$/],
+  ['paid', 'Paid', /^(paid|paid ?amount|amount ?paid|received|amount ?received|payment|advance)$/], ['method', 'Paid by', /^(paid ?by|method|payment ?(method|mode)|mode)$/],
+  ['delivery', 'Delivery date', /^(delivery|delivery ?date|delivered|delivered ?on)$/], ['time', 'Time', /^(time|delivery ?time)$/], ['date', 'Booked on', /^(booked|booked ?on|booking ?date|order ?date|ordered ?on|date)$/],
+  ['address', 'Address', /^(address|delivery ?address)$/], ['msg', 'Message on cake', /^(message|message ?on ?cake|cake ?message)$/], ['details', 'Details', /^(details|design|description)$/], ['notes', 'Notes', /^(notes?|remarks?|comments?)$/], ['status', 'Status', /^(status|order ?status)$/]];
+function readTable(text) {
+  const t = String(text || '').replace(/^\ufeff/, ''), first = t.split(/\r?\n/).find(x => x.trim()) || '', sep = ['\t', ';', ','].find(c => first.includes(c)) || ',', rows = [];
+  let row = [], c = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const h = t[i];
+    if (q) { if (h !== '"') c += h; else if (t[i + 1] === '"') { c += '"'; i++; } else q = false; }
+    else if (h === '"' && !c.trim()) { q = true; c = ''; } else if (h === sep) { row.push(c); c = ''; }
+    else if (h === '\n' || h === '\r') { if (h === '\r' && t[i + 1] === '\n') i++; row.push(c); rows.push(row); row = []; c = ''; } else c += h;
+  }
+  if (c || row.length) { row.push(c); rows.push(row); }
+  return rows;
+}
+async function readXlsx(blob) {
+  const z = await readZip(blob, /^(sheet\d+|sharedStrings)\.xml$/i), xml = async f => new DOMParser().parseFromString(await (await f.get()).text(), 'application/xml'), tags = (n, t) => [...n.getElementsByTagNameNS('*', t)];
+  const words = n => tags(n, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('');
+  const sf = z.find(f => /shared/i.test(f.name)), shared = sf ? tags(await xml(sf), 'si').map(words) : [];
+  const sheet = z.filter(f => /^sheet/i.test(f.name)).sort((a, b) => parseInt(a.name.slice(5), 10) - parseInt(b.name.slice(5), 10))[0]; if (!sheet) throw new Error('sheet');
+  const rows = [];
+  tags(await xml(sheet), 'row').forEach((r, k) => {
+    const out = [];
+    tags(r, 'c').forEach((c, j) => { const L = (c.getAttribute('r') || '').replace(/\d/g, ''), at = L ? [...L].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1 : j, v = tags(c, 'v')[0], ty = c.getAttribute('t'); if (at < 100) out[at] = ty === 's' ? shared[+(v && v.textContent)] || '' : ty === 'inlineStr' ? words(c) : v ? v.textContent : ''; });
+    rows[Math.min(100000, (parseInt(r.getAttribute('r'), 10) || k + 1) - 1)] = Array.from(out, x => x || '');
+  });
+  return Array.from(rows, r => r || []);
+}
+/* day first, as written in India; an Excel day number also works */
+function bulkDate(s) {
+  s = String(s || '').trim(); let m; const yr = y => +y < 100 ? 2000 + +y : +y;
+  let d = '';
+  if (/^\d{5}(\.\d+)?$/.test(s)) { const x = new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 864e5); d = x.toISOString().slice(0, 10); }
+  else if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(s))) d = realDate(+m[1], +m[2], +m[3]);
+  else if ((m = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})(?: .*)?$/.exec(s))) d = realDate(yr(m[3]), +m[2], +m[1]);
+  else if ((m = /^(\d{1,2})(?:st|nd|rd|th)?[-/ ]?([a-z]{3,9})[-/ ,]*(\d{4}|\d{2})$/i.exec(s))) { const k = MON3.indexOf(m[2].slice(0, 3).toLowerCase()); if (k >= 0) d = realDate(yr(m[3]), k + 1, +m[1]); }
+  return d >= '2000-01-01' && d < '2100' ? d : '';
+}
+function bulkTime(s) {
+  s = String(s || '').trim(); let m;
+  if (/^0?\.\d+$/.test(s)) { const n = Math.round(+s * 1440) % 1440; return pad(Math.floor(n / 60)) + ':' + pad(n % 60); }
+  if ((m = /^(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})? ?([ap])\.?m\.?$/i.exec(s)) && +m[1] >= 1 && +m[1] <= 12 && +(m[2] || 0) < 60) return pad(+m[1] % 12 + (/p/i.test(m[3]) ? 12 : 0)) + ':' + (m[2] || '00');
+  if ((m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(s)) && +m[1] < 24 && +m[2] < 60) return pad(+m[1]) + ':' + m[2];
+  return '';
+}
+const bulkMoney = s => { const t = String(s || '').replace(/₹|rs\.?|inr|\/-|,|\s/gi, ''); return t && /^\d+(\.\d+)?$/.test(t) ? Math.round(+t) : NaN; };
+const bulkKey = (who, cake, day, kg) => [String(who).toLowerCase().trim(), String(cake).toLowerCase().trim(), day, num(kg)].join('|');
+/* rows -> { good: [order drafts], bad: [[row number, why]], same, notes } ; nothing is saved here */
+function readBulk(rows, fullPaid) {
+  const low = s => String(s || '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim(), R = { good: [], bad: [], same: 0, noKg: 0, noPhone: 0, assumed: 0, unknown: [], err: '' };
+  const hi = rows.findIndex(r => { const h = r.map(low); return BULK_COLS.filter(c => h.some(x => c[2].test(x))).length >= 3; });
+  if (hi < 0) { R.err = 'I could not find the column names. The first row needs names such as Customer name, Cake, Price and Delivery date.'; return R; }
+  const at = {}, taken = new Set(), heads = rows[hi].map(low); BULK_COLS.forEach(([k, , re]) => { const i = heads.findIndex((h, j) => !taken.has(j) && re.test(h)); if (i >= 0) { at[k] = i; taken.add(i); } });
+  if (!('delivery' in at) && 'date' in at) { at.delivery = at.date; delete at.date; } /* only one date in the sheet: it is the delivery date */
+  const miss = BULK_COLS.filter(c => ['name', 'cake', 'price', 'delivery'].includes(c[0]) && !(c[0] in at)).map(c => c[1]); if (miss.length) { R.err = 'These columns are missing: ' + miss.join(', ') + '.'; return R; }
+  R.unknown = rows[hi].filter((h, j) => String(h).trim() && !taken.has(j)).map(h => String(h).trim().slice(0, 30));
+  const have = new Map(); DB.orders.filter(live).forEach(o => { const c = cust(o.custId), k = bulkKey(c.name, o.cake, o.delivery, o.weight); have.set(k, (have.get(k) || 0) + 1); });
+  for (let i = hi + 1; i < rows.length; i++) {
+    const x = (k, n) => k in at ? String(rows[i][at[k]] ?? '').trim().slice(0, n) : '', bad = w => R.bad.push([i + 1, w]);
+    if (!rows[i].some(c => String(c ?? '').trim()) || /^example\b/i.test(x('name', 60))) continue;
+    const name = x('name', 60), cake = x('cake', 60), delivery = bulkDate(x('delivery', 40)), price = bulkMoney(x('price', 30)), kg = x('weight', 20), g = /^\d+ ?(?:g|gm|gms|grams?)$/i.test(kg), weight = kg ? parseFloat(kg) / (g ? 1000 : 1) : 1;
+    if (!name) { bad('no customer name'); continue; } if (!cake) { bad('no cake'); continue; }
+    if (!delivery) { bad(x('delivery', 40) ? 'date not understood: ' + x('delivery', 40) : 'no delivery date'); continue; }
+    if (!Number.isFinite(price)) { bad(x('price', 30) ? 'price not understood: ' + x('price', 30) : 'no price'); continue; }
+    if (!(weight > 0 && weight <= 100)) { bad('weight not understood: ' + kg); continue; }
+    const booked = x('date', 40), date = booked ? bulkDate(booked) : delivery < today() ? delivery : today(); if (!date) { bad('booked date not understood: ' + booked); continue; }
+    const past = delivery < today(), ps = x('paid', 30), st = x('status', 20).toLowerCase(), status = STATUS.includes(st) ? st : /^cancel/.test(st) ? 'cancelled' : past ? 'delivered' : 'confirmed';
+    let got = /^(yes|y|paid|full|fully paid|done)$/i.test(ps) ? price : /^(no|n|unpaid|not paid|pending|due|-)$/i.test(ps) ? 0 : ps ? bulkMoney(ps) : NaN;
+    if (ps && !Number.isFinite(got)) { bad('paid amount not understood: ' + ps); continue; } if (got > price) { bad('paid is more than the price'); continue; }
+    const k = bulkKey(name, cake, delivery, weight); if (have.get(k)) { have.set(k, have.get(k) - 1); R.same++; continue; }
+    if (!ps) { got = past && fullPaid && status !== 'cancelled' ? price : 0; if (past && status !== 'cancelled' && price) R.assumed++; } if (!kg) R.noKg++;
+    const rawP = x('phone', 25), ph = /e\+/i.test(rawP) ? '' : rawP.replace(/\.0+$/, '').replace(/[^\d+]/g, '').slice(0, 15); if (rawP && ph.replace(/\D/g, '').length < 10) R.noPhone++;
+    const mt = x('method', 20), method = /cash/i.test(mt) ? 'Cash' : /bank|neft|imps|transfer/i.test(mt) ? 'Bank' : 'UPI';
+    R.good.push({ name, phone: ph.replace(/\D/g, '').length < 10 ? '' : ph, got, method, o: { cake, details: x('details', 900), weight, price, cc: 0, cn: '', dc: 0, date, delivery, time: bulkTime(x('time', 20)), address: x('address', 160), msg: x('msg', 80), notes: x('notes', 500), src: '', status } });
+  }
+  if (R.good.length > BULK_MAX) { R.err = 'That is ' + R.good.length + ' orders. Please load up to ' + BULK_MAX + ' at a time.'; R.good = []; }
+  return R;
+}
+function pageBulk() {
+  const B = ui.bulk, L = DB.settings.lastLoad, left = L ? DB.orders.filter(o => o.load === L.id).length : 0; let out = '';
+  if (B) {
+    const R = B.res = readBulk(B.rows, B.full !== false), n = R.good.length, d = R.good.map(g => g.o.delivery).sort(), say = (k, t) => k ? `<li>${esc(t)}</li>` : '', s = (k, w) => k + ' ' + w + (k === 1 ? '' : 's');
+    const later = R.good.filter(g => g.o.delivery >= today()).length;
+    out = `<div class="card remind" id="bulkOut"><h3>${R.err ? 'Please check the file' : s(n, 'order') + ' ready to add'}</h3>${R.err ? `<p class="out">${esc(R.err)}</p>` : `
+    ${n ? `<p class="mut">Delivery dates from <b>${esc(longDate(d[0]))}</b> to <b>${esc(longDate(d[d.length - 1]))}</b>. Total ${inr(sum(R.good, g => g.o.price))}, paid ${inr(sum(R.good, g => g.got))}.</p>` : ''}
+    <ul class="helpsteps">${say(R.same, s(R.same, 'row') + ' left out: already in the app')}${say(R.bad.length, s(R.bad.length, 'row') + ' left out: see below')}${say(later, s(later, 'order') + ' for today or later, added as active orders')}${say(R.noKg, s(R.noKg, 'row') + ' had no weight, so 1 kg is used')}${say(R.noPhone, s(R.noPhone, 'phone number') + ' could not be read and will be left empty')}${say(R.unknown.length, 'Columns not used: ' + R.unknown.join(', '))}</ul>
+    ${R.assumed ? `<label class="chk"><input type="checkbox" id="bulkFull"${B.full !== false ? ' checked' : ''}> ${s(R.assumed, 'past order')} with no paid amount: count as fully paid</label>` : ''}
+    ${R.good.slice(0, 5).map(g => `<div class="item"><div><b>${esc(g.name)}</b><small>${esc(g.o.cake)} · ${g.o.weight} kg · ${esc(longDate(g.o.delivery))}</small></div><div class="r">${pill(g.o.status)}<small>${inr(g.o.price)}</small></div></div>`).join('')}${n > 5 ? `<div class="note">and ${n - 5} more</div>` : ''}
+    ${R.bad.length ? `<h3>Rows left out</h3>${R.bad.slice(0, 20).map(b => `<div class="note">Row ${b[0]}: ${esc(b[1])}</div>`).join('')}${R.bad.length > 20 ? `<div class="note">and ${R.bad.length - 20} more</div>` : ''}` : ''}`}
+    <div class="btns${n ? '' : ' one'}">${n ? `<button class="btn" data-act="bulkadd">Add ${s(n, 'order')}</button>` : ''}<button class="btn sec" data-act="bulkclear">Start over</button></div></div>`;
+  }
+  const html = `${out}<div class="card"><h3>📥 Load many past orders</h3><p class="note">Choose an Excel (.xlsx) or CSV file. The first row must have the column names. <b>Customer name, Cake, Price</b> and <b>Delivery date</b> are needed. Dates are read as day/month/year. The file is read on this phone and nothing is uploaded.</p>
+    <label>Choose your file</label><input type="file" id="bulkFile" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    <div class="btns one"><button class="btn sec" data-act="bulktpl">Get a blank sheet to fill in</button></div></div>
+  <div class="card"><h3>Or paste rows</h3><p class="note">Copy the rows from Excel or Google Sheets, with the column names, and paste them here.</p><textarea id="bulkText" rows="5" aria-label="Rows to load"></textarea><div class="btns one"><button class="btn sec" data-act="bulkread">Check these rows</button></div></div>
+  ${left ? `<div class="card"><h3>Last load</h3><p class="note">${left} order${left === 1 ? '' : 's'} added on ${esc(fdate(L.day))}.</p><div class="btns one"><button class="btn red" data-act="bulkundo">Undo this load</button></div></div>` : ''}`;
+  return { t: 'Past orders', back: 'tools', html };
+}
+const showBulk = rows => { ui.bulk = { rows }; render(); };
+async function bulkFile(f) {
+  try {
+    if (f.size > 10e6) return toast('That file is too big. Please split it.');
+    if (/\.xls$/i.test(f.name)) return toast('Please save it in Excel as .xlsx or CSV first');
+    const head = new Uint8Array(await f.slice(0, 2).arrayBuffer()), rows = head[0] === 0x50 && head[1] === 0x4b ? await readXlsx(f) : readTable(await f.text()); if (ui.route === 'bulk') showBulk(rows);
+  } catch (e) { toast('Could not read that file. Try saving it as CSV.'); }
+}
+acts.bulkread = () => { const t = $('#bulkText').value; if (!t.trim()) return toast('Paste your rows first'); showBulk(readTable(t)); };
+acts.bulkclear = () => { ui.bulk = null; render(); };
+acts.bulktpl = () => download('creamycheers-past-orders.csv', new Blob(['\ufeff' + BULK_COLS.map(c => c[1]).join(',') + '\r\nEXAMPLE (this row is skipped),9000000000,Chocolate Truffle,1,900,900,UPI,25/12/2026,17:00,20/12/2026,,Happy Birthday,,,delivered\r\n'], { type: 'text/csv' }));
+acts.bulkadd = () => {
+  const R = ui.bulk && ui.bulk.res; if (!R || !R.good.length) return; ui.bulk = null; /* a second quick tap finds nothing to add */
+  const id = uid(), no = DB.orders.length, nc = DB.customers.length, was = JSON.stringify([DB.settings.nos || null, DB.settings.lastLoad || null]), byPhone = new Map(), byName = new Map(), filled = [];
+  const note = c => { if (c.phone && !byPhone.has(waNum(c.phone))) byPhone.set(waNum(c.phone), c); const k = c.name.toLowerCase(); byName.set(k, [...(byName.get(k) || []), c]); }; DB.customers.forEach(note);
+  R.good.forEach((g, i) => {
+    let c = (g.phone && byPhone.get(waNum(g.phone))) || (byName.get(g.name.toLowerCase()) || []).find(x => !g.phone || !x.phone);
+    if (!c) { c = { id: id + 'c' + i, name: g.name, phone: g.phone, address: g.o.address, load: id }; DB.customers.push(c); note(c); } else if (g.phone && !c.phone) { c.phone = g.phone; filled.push(c); byPhone.set(waNum(g.phone), c); }
+    const day = g.o.delivery < today() ? g.o.delivery : today();
+    DB.orders.push({ id: id + 'o' + i, custId: c.id, ...g.o, load: id, pay: g.got > 0 ? [{ id: id + 'p' + i, date: day, amt: g.got, method: g.method }] : [] });
+  });
+  DB.settings.lastLoad = { id, day: today() };
+  if (!save()) { DB.orders.length = no; DB.customers.length = nc; filled.forEach(c => { c.phone = ''; }); const [a, b] = JSON.parse(was); DB.settings.nos = a || {}; if (b) DB.settings.lastLoad = b; else delete DB.settings.lastLoad; render(); return toast('Nothing was added: this phone has no room for so many orders. Try fewer at a time.', 1); }
+  ui.ofilter = 'all'; ui.olimit = 100; location.hash = '#/orders'; toast(R.good.length + ' order' + (R.good.length === 1 ? '' : 's') + ' added');
+};
+acts.bulkundo = () => { const L = DB.settings.lastLoad; if (L) confirmSheet('Remove the ' + DB.orders.filter(o => o.load === L.id).length + ' orders from the last load, with any changes, payments and photos you added to them?', 'bulkundo2'); };
+acts.bulkundo2 = () => {
+  const L = DB.settings.lastLoad; if (!L) return; const gone = DB.orders.filter(o => o.load === L.id), ids = new Set(gone.map(o => o.id)), months = new Set(gone.map(o => String(o.no).slice(0, 8)));
+  pdel(gone.flatMap(orderPhotoIds)); DB.orders = DB.orders.filter(o => !ids.has(o.id)); DB.invoices = DB.invoices.filter(i => !ids.has(i.orderId));
+  const used = new Set([...DB.orders.map(o => o.custId), ...DB.notes.map(n => n.custId)]); DB.customers = DB.customers.filter(c => c.load !== L.id || used.has(c.id));
+  months.forEach(k => { DB.settings.nos[k] = Math.max(0, ...DB.orders.filter(o => String(o.no).startsWith(k + '-')).map(o => +o.no.slice(9) || 0)); });
+  delete DB.settings.lastLoad; save(); closeSheet(); render(); toast(gone.length + ' orders removed');
+};
+
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go],[data-act]'); if (!t) return;
@@ -965,6 +1114,8 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const id = e.target.id, f = e.target.files;
+  if (id === 'bulkFile' && f[0]) { const one = f[0]; await bulkFile(one); e.target.value = ''; }
+  if (id === 'bulkFull' && ui.bulk) { ui.bulk.full = e.target.checked; render(true); }
   if (id === 'impPhotos' && f.length) { const n = [...f]; e.target.value = ''; await takeFiles(n); render(true); }
   if (id === 'imgFiles') { ui.imgFiles = [...f].slice(0, 60); $('#imgCount').textContent = ui.imgFiles.length + ' selected'; }
   if (id === 'notePhotoIn' && f[0]) { try { const b = await createImageBitmap(f[0]), s = Math.min(1, 900 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); ui.notePhoto = c.toDataURL('image/jpeg', 0.72); $('#notePhotoPrev').innerHTML = `<img class="photo" alt="Reference" src="${ui.notePhoto}">`; } catch (err) { toast('Could not read that photo'); } }
@@ -1157,6 +1308,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
 /* opening screen: the CreamyCheers badge, tap to skip or it fades after 3 seconds */
 const sp = $('#splash');
 if (sp) { const hide = () => { sp.classList.add('fade'); setTimeout(() => sp.remove(), 600); }; sp.addEventListener('click', hide); setTimeout(hide, 3000); }
+if (DB.orders.some(o => !o.no && !o.d)) save(); /* orders from before numbering get theirs once */
 showLock(); resumeLast(); route(); pullForm();
 { const r = reminders(), n = r.today.length + r.overdue.length; if (n) setTimeout(() => toast(r.today.length ? `You have ${r.today.length} deliver${r.today.length > 1 ? 'ies' : 'y'} today` : `${n} order${n > 1 ? 's are' : ' is'} late`), 3500); }
 })();

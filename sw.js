@@ -1,6 +1,6 @@
 'use strict';
 // Offline cache for the app's own files only. Never caches or touches other sites.
-const V = 'ccb-v16';
+const V = 'ccb-v17';
 const SHARE = 'cc-share';   // things shared from WhatsApp, kept on this phone until the order is saved
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'splash.jpg', 'dashboard.html', 'dashboard.js', 'dashboard.css'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
