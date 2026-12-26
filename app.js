@@ -18,7 +18,7 @@ const mname = k => { const [y, m] = k.split('-'); return new Date(y, m - 1, 1).t
 const fdate = d => d ? new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
 const inr = n => (n < 0 ? '-' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
 const ftime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return ((h + 11) % 12 + 1) + ':' + pad(m) + (h >= 12 ? ' PM' : ' AM'); };
-const waNum = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '91' + d : d; };
+const waNum = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '91' + d : d.length === 11 && d[0] === '0' ? '91' + d.slice(1) : d; };
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
 
 const STATUS = ['new', 'confirmed', 'baking', 'ready', 'delivered', 'cancelled'];
@@ -33,7 +33,7 @@ function load() {
   const d = defaults(); seed(d); return d;
 }
 let DB = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Storage is full. Export a backup and remove old photos.'); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('NOT saved: storage is full. Export a backup and remove photos from old cake notes.', 1); } }
 
 function seed(d) {
   d.settings.demo = true;
@@ -84,7 +84,8 @@ function stats(mk) {
 
 /* ---------- ui state & helpers ---------- */
 const ui = { route: 'home', id: '', month: mkey(today()), ofilter: 'active', mtab: 'all', notePhoto: '', imgFiles: [], imgOut: [], vidUrl: '', vidOut: '', ytRes: null };
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hide'), 3200); }
+/* an important message stays for 6 seconds and is not replaced by a normal one */
+function toast(msg, important) { if (!important && Date.now() < (toast.hold || 0)) return; if (important) toast.hold = Date.now() + 6000; const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hide'), important ? 6000 : 3200); }
 /* While a form is open, the phone's Back button closes the form instead of leaving the page. */
 let sheetWatch = null;
 function openSheet(html) {
@@ -408,9 +409,9 @@ const acts = {
   imgshare: async () => { const files = ui.imgOut.map(r => new File([r.blob], r.name, { type: r.blob.type })); try { if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files }); else ui.imgOut.forEach((r, i) => setTimeout(() => download(r.name, r.blob), i * 400)); } catch (e) { /* cancelled */ } },
   vidrun: vidRun,
   cleardemo: () => confirmSheet('Remove all demo orders, expenses, notes and trends? Your own entries stay.', 'cleardemo2'),
-  cleardemo2: () => { ['customers', 'orders', 'expenses', 'notes', 'trends', 'invoices'].forEach(k => { DB[k] = DB[k].filter(x => !x.d); }); DB.settings.demo = false; save(); closeSheet(); render(true); toast('Demo data cleared'); },
+  cleardemo2: () => { const own = new Set(DB.orders.filter(o => !o.d).map(o => o.custId)); DB.customers.forEach(c => { if (own.has(c.id)) delete c.d; }); ['customers', 'orders', 'expenses', 'notes', 'trends', 'invoices'].forEach(k => { DB[k] = DB[k].filter(x => !x.d); }); DB.settings.demo = false; save(); closeSheet(); render(true); toast('Demo data cleared'); },
   eraseall: () => confirmSheet('Erase ALL data on this phone, including your orders and settings? Export a backup first.', 'eraseall2'),
-  eraseall2: () => { localStorage.removeItem(KEY); try { indexedDB.deleteDatabase('cc_photos'); } catch (e) { /* none */ } DB = defaults(); closeSheet(); location.hash = '#/home'; render(); toast('All data erased'); },
+  eraseall2: () => { localStorage.removeItem(KEY); try { indexedDB.deleteDatabase('cc_photos'); } catch (e) { /* none */ } DB = defaults(); save(); closeSheet(); location.hash = '#/home'; render(); toast('All data erased'); },
   pinset: () => openSheet(`<h2>Set PIN</h2><form data-form="pin"><label>New PIN (4–6 digits)</label><input name="p1" type="password" inputmode="numeric" pattern="\\d{4,6}" required maxlength="6" autocomplete="off"><label>Repeat PIN</label><input name="p2" type="password" inputmode="numeric" pattern="\\d{4,6}" required maxlength="6" autocomplete="off"><div class="btns"><button class="btn" type="submit">Save PIN</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
   pinoff: () => { DB.settings.pinHash = ''; DB.settings.pinSalt = ''; save(); render(true); toast('PIN removed'); },
   export: () => openSheet(`<h2>Export backup</h2><p class="mut">Add a password to encrypt the file (recommended). Leave empty for a plain file.</p><form data-form="export"><label>Password (optional)</label><input name="pw" type="password" autocomplete="off" maxlength="60"><div class="btns"><button class="btn" type="submit">Export</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
@@ -423,7 +424,10 @@ const forms = {
   order: d => {
     const id = $('form[data-form=order]').dataset.id, name = d.cname.trim(), phone = d.cphone.trim();
     if (num(d.weight) <= 0 || num(d.price) < 0) return toast('Check weight and price');
-    let c = (phone && DB.customers.find(x => x.phone === phone)) || DB.customers.find(x => x.name.toLowerCase() === name.toLowerCase());
+    const old = id && DB.orders.find(o => o.id === id), cur = old && DB.customers.find(x => x.id === old.custId), sameName = x => x.name.toLowerCase() === name.toLowerCase(), samePhone = x => !!phone && !!x.phone && waNum(x.phone) === waNum(phone);
+    let c;
+    if (cur && (sameName(cur) || samePhone(cur))) { c = cur; c.name = name; if (phone) c.phone = phone; } /* editing: a corrected name or number updates the customer */
+    else c = DB.customers.find(samePhone) || DB.customers.find(x => sameName(x) && (!phone || !x.phone)); /* same name with another number is another person */
     if (!c) { c = { id: uid(), name, phone, address: d.address.trim() }; DB.customers.push(c); } else if (phone && !c.phone) c.phone = phone;
     const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), cc: Math.max(0, num(d.cc)), cn: String(d.cn || '').trim().slice(0, 80), dc: isPickup(d.address) ? 0 : Math.max(0, num(d.dc)), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim() };
     if (id) { const eo = DB.orders.find(o => o.id === id); Object.assign(eo, base); if (eo.lock) eo.lock = false; }
@@ -449,14 +453,15 @@ const forms = {
   shop: d => { const S = DB.settings; S.shop = d.shop.trim() || 'CreamyCheers'; S.owner = d.owner.trim(); S.phone = d.phone.trim(); S.address = d.address.trim(); S.upi = d.upi.trim(); S.fssai = d.fssai.trim(); S.gst = Math.min(28, Math.max(0, num(d.gst))); save(); toast('Saved'); },
   yt: d => { if (d.yt.trim()) { DB.settings.yt = d.yt.trim(); save(); render(true); toast('Key saved on this phone'); } },
   pin: async d => { if (d.p1 !== d.p2 || !/^\d{4,6}$/.test(d.p1)) return toast('PINs must match (4–6 digits)'); const h = await hashPin(d.p1); DB.settings.pinHash = h.hash; DB.settings.pinSalt = h.salt; save(); closeSheet(); render(true); toast('PIN set'); },
-  export: async d => { const payload = JSON.stringify({ app: 'cc-baker', v: 1, at: new Date().toISOString(), data: DB, photos: await allPhotos() }); let blob, name = `cc-baker-backup-${today()}`; if (d.pw) { blob = new Blob([JSON.stringify(await encrypt(payload, d.pw))], { type: 'application/json' }); name += '-encrypted'; } else blob = new Blob([payload], { type: 'application/json' }); download(name + '.json', blob); closeSheet(); toast('Backup saved to your downloads'); },
+  export: async d => { try { const payload = JSON.stringify({ app: 'cc-baker', v: 1, at: new Date().toISOString(), data: DB, photos: await allPhotos() }); let blob, name = `cc-baker-backup-${today()}`; if (d.pw) { blob = new Blob([JSON.stringify(await encrypt(payload, d.pw))], { type: 'application/json' }); name += '-encrypted'; } else blob = new Blob([payload], { type: 'application/json' }); download(name + '.json', blob); closeSheet(); toast('Backup saved to your downloads'); } catch (e) { toast('Could not make the backup. Nothing was saved.', 1); } },
   restore: async d => { try { const j = ui.pendingImport; const txt = j.enc ? await decrypt(j, d.pw || '') : JSON.stringify(j); const obj = JSON.parse(txt); if (obj.kind === 'photos') await restorePhotos(obj); else await applyImport(obj); } catch (e) { toast('Wrong password or damaged file'); } },
   unlock: async d => { const S = DB.settings, until = +localStorage.getItem('cc_until') || 0; if (Date.now() < until) return $('#lockmsg').textContent = 'Too many tries. Wait ' + Math.ceil((until - Date.now()) / 1000) + 's'; const h = await hashPin(d.pin, S.pinSalt); if (h.hash === S.pinHash) { localStorage.removeItem('cc_fail'); $('#lock').classList.add('hide'); $('#lock').innerHTML = ''; } else { const n = (+localStorage.getItem('cc_fail') || 0) + 1; localStorage.setItem('cc_fail', n); if (n >= 5) localStorage.setItem('cc_until', Date.now() + 30000 * (n - 4)); $('#lockmsg').textContent = 'Wrong PIN'; } }
 };
 
 /* ---------- crypto: PIN hash and encrypted backups (Web Crypto, no libraries) ---------- */
 const enc = s => new TextEncoder().encode(s);
-const b64e = u => btoa(String.fromCharCode(...u));
+/* in small pieces: one call with a whole photo backup overflows the browser's stack */
+const b64e = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t); };
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function hashPin(pin, saltB64) {
   const salt = saltB64 ? b64d(saltB64) : crypto.getRandomValues(new Uint8Array(16));
