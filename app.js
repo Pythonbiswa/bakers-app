@@ -85,8 +85,13 @@ function stats(mk) {
 /* ---------- ui state & helpers ---------- */
 const ui = { route: 'home', id: '', month: mkey(today()), ofilter: 'active', mtab: 'all', notePhoto: '', imgFiles: [], imgOut: [], vidUrl: '', vidOut: '', ytRes: null };
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hide'), 3200); }
-function openSheet(html) { $('#sheet').innerHTML = `<div class="sheetbox">${html}</div>`; $('#sheet').classList.remove('hide'); }
-function closeSheet() { $('#sheet').classList.add('hide'); $('#sheet').innerHTML = ''; }
+/* While a form is open, the phone's Back button closes the form instead of leaving the page. */
+let sheetWatch = null;
+function openSheet(html) {
+  if (!sheetWatch && 'CloseWatcher' in window) { try { const w = sheetWatch = new CloseWatcher(); w.onclose = () => { if (sheetWatch === w) { sheetWatch = null; closeSheet(); } }; } catch (e) { sheetWatch = null; } }
+  $('#sheet').innerHTML = `<div class="sheetbox">${html}</div>`; $('#sheet').classList.remove('hide');
+}
+function closeSheet() { if (sheetWatch) { const w = sheetWatch; sheetWatch = null; w.destroy(); } $('#sheet').classList.add('hide'); $('#sheet').innerHTML = ''; }
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 const bar = (p, cls) => `<svg class="bar ${cls || ''}" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bg" width="100" height="8" rx="4"/><rect class="fg" width="${Math.max(2, Math.min(100, p))}" height="8" rx="4"/></svg>`;
 const pill = s => `<span class="pill s-${esc(s)}">${esc(s)}</span>`;
@@ -340,7 +345,17 @@ function render(keep) {
   window.scrollTo(0, keep ? y : 0);
   bindAfter();
 }
-function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); closeSheet(); render(); }
+function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); closeSheet(); render(); saveLast(); }
+/* Android can close the app in the background. Reopening within 30 minutes returns to the same page, with Home behind it. */
+const LAST = 'cc_last', LAST_MS = 30 * 60000;
+function saveLast() { try { localStorage.setItem(LAST, JSON.stringify({ h: ui.route + (ui.id ? '/' + ui.id : ''), t: Date.now() })); } catch (e) { /* storage full: opens on Home */ } }
+function resumeLast() {
+  if (location.hash) return;
+  try {
+    const l = JSON.parse(localStorage.getItem(LAST)), age = l ? Date.now() - l.t : -1;
+    if (age >= 0 && age < LAST_MS && l.h !== 'home' && Object.hasOwn(routes, l.h.split('/')[0])) history.pushState(null, '', '#/' + l.h);
+  } catch (e) { /* opens on Home */ }
+}
 
 /* ---------- forms & actions ---------- */
 function orderSheet(o) {
@@ -799,13 +814,13 @@ function showLock() {
   $('#lock').classList.remove('hide');
 }
 let hiddenAt = 0;
-document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (DB.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60000) showLock(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); saveLast(); } else if (DB.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60000) showLock(); });
 
 window.addEventListener('hashchange', route);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
 /* opening screen: the CreamyCheers badge, tap to skip or it fades after 3 seconds */
 const sp = $('#splash');
 if (sp) { const hide = () => { sp.classList.add('fade'); setTimeout(() => sp.remove(), 600); }; sp.addEventListener('click', hide); setTimeout(hide, 3000); }
-showLock(); route();
+showLock(); resumeLast(); route();
 { const r = reminders(), n = r.today.length + r.overdue.length; if (n) setTimeout(() => toast(r.today.length ? `You have ${r.today.length} deliver${r.today.length > 1 ? 'ies' : 'y'} today` : `${n} order${n > 1 ? 's are' : ' is'} late`), 3500); }
 })();
