@@ -151,7 +151,7 @@ function pageOrders() {
   else list = list.filter(o => o.status === f).sort((a, b) => b.date.localeCompare(a.date));
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="ofilter" data-k="${k}">${l}</button>`;
   const html = `<div class="btns"><button class="btn sec" data-go="import">💬 From WhatsApp</button><button class="btn sec" data-act="neworder">📞 Call / walk-in</button></div>${formKey() ? '<div class="btns one"><button class="btn sec" data-act="formget">🌐 Check online form</button></div>' : ''}<div class="chips">${chip('active', 'Active')}${chip('delivered', 'Delivered')}${chip('cancelled', 'Cancelled')}${chip('all', 'All')}</div>
-  <div class="card">${list.length ? list.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small></div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>`;
+  <div class="card">${list.length ? list.slice(0, ui.olimit || 100).map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)}</b><small>${esc(o.cake)} · ${o.weight} kg · ${fdate(o.delivery)}</small></div><div class="r">${pill(o.status)}<small>${bal(o) > 0 && live(o) ? 'Due ' + inr(bal(o)) : inr(tot(o))}</small></div></div>`).join('') : '<div class="empty">No orders here.</div>'}</div>${list.length > (ui.olimit || 100) ? `<div class="btns one"><button class="btn sec" data-act="omore">Show more (${list.length - (ui.olimit || 100)} left)</button></div>` : ''}`;
   return { t: 'Orders', html, fab: 'neworder' };
 }
 
@@ -397,7 +397,7 @@ function confirmSheet(msg, act, id) { openSheet(`<h2>Are you sure?</h2><p>${esc(
 const acts = {
   close: closeSheet,
   mprev: () => { ui.month = addM(ui.month, -1); render(true); }, mnext: () => { ui.month = addM(ui.month, 1); render(true); },
-  ofilter: d => { ui.ofilter = d.k; render(true); }, mtab: d => { ui.mtab = d.k; render(true); },
+  ofilter: d => { ui.ofilter = d.k; ui.olimit = 100; render(true); }, omore: () => { ui.olimit = (ui.olimit || 100) + 100; render(true); }, mtab: d => { ui.mtab = d.k; render(true); },
   neworder: () => { const v = readDraft(); orderSheet(null, v, v ? '<div class="banner">This is the order you had not finished. Add any photos again. Tap Cancel to clear it.</div>' : ''); }, dropdraft: () => { dropDraft(); closeSheet(); }, editorder: d => orderSheet(DB.orders.find(o => o.id === d.id)),
   setstatus: d => { DB.orders.find(o => o.id === d.id).status = d.k; save(); render(true); },
   addpay: d => paySheet(d.id),
