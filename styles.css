@@ -47,7 +47,7 @@ textarea{min-height:90px}
 input[type=range]{padding:0}
 input[type=checkbox]{width:auto}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:6}
 .tabs button{background:none;border:0;padding:8px 0;font:inherit;font-size:.78rem;color:var(--mut);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 .tabs button span{font-size:1.4rem}
 .tabs button.on{color:var(--pink);font-weight:700}
@@ -129,3 +129,19 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .ototal{display:flex;justify-content:space-between;background:var(--soft);border-radius:12px;padding:12px;margin-top:12px}
 /* messages move to the top while a form is open, so they never cover its buttons */
 .sheet:not(.hide)~.toast{top:calc(10px + env(safe-area-inset-top));bottom:auto}
+
+/* ---- calendar ---- */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.calhead{text-align:center;margin-bottom:4px}
+.calhead small{font-size:.72rem}
+.cal button{background:#fff;border:1px solid var(--line);border-radius:10px;min-height:50px;padding:4px 0;font:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.cal button small{font-size:.72rem;min-height:1em;color:inherit;font-weight:600}
+.cal .some,.dot.some{background:#e3f4ea}
+.cal .full,.dot.full{background:#ffd9d9}
+.cal .off,.dot.off{background:#e4e0e8}
+.cal .past{background:#faf8fc;color:var(--mut)}
+.cal .now b{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:3px;text-decoration-color:var(--pink2)}
+.cal .on{outline:3px solid var(--pink);outline-offset:-1px}
+.dot.some,.dot.full,.dot.off{border:1px solid #0003}
+.daynote{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.85rem;color:var(--mut);margin-top:6px}
+.daynote.full{background:#ffe9e9;color:#8f1f1f;border-radius:12px;padding:6px 6px 6px 12px}

@@ -1,7 +1,7 @@
 # CreamyCheers Baker
 
 A private, on-device app for a home cake baker: orders, payments in and out, invoices,
-expenses, customer photos and instructions, before/after slides, reviews, reminders,
+expenses, a calendar with a daily cake limit, customer photos and instructions, before/after slides, reviews, reminders,
 customer suggestions, a new-cakes flyer maker, trends and a dashboard.
 
 - **Phone app:** `index.html` (installs from Chrome as a web app).

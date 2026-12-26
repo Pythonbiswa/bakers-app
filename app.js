@@ -27,7 +27,7 @@ const EXP_CATS = ['Ingredients', 'Packaging', 'Gas / Electricity', 'Delivery', '
 const NOTE_FIELDS = [['flavour', 'Flavour'], ['size', 'Size / servings'], ['theme', 'Theme / design'], ['colours', 'Colours'], ['msg', 'Message on cake'], ['allergy', 'Allergies / eggless'], ['topper', 'Toppers / extras'], ['budget', 'Budget']];
 
 /* ---------- storage ---------- */
-const defaults = () => ({ v: 1, settings: { shop: 'CreamyCheers', owner: '', phone: '', upi: '', address: '', fssai: '', gst: 0, invNo: 0, pinHash: '', pinSalt: '', yt: '', demo: false }, customers: [], orders: [], expenses: [], invoices: [], notes: [], trends: [] });
+const defaults = () => ({ v: 1, settings: { shop: 'CreamyCheers', owner: '', phone: '', upi: '', address: '', fssai: '', gst: 0, invNo: 0, pinHash: '', pinSalt: '', yt: '', demo: false, dayMax: 0, days: {} }, customers: [], orders: [], expenses: [], invoices: [], notes: [], trends: [] });
 function load() {
   try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === 1) { const d = defaults(); const r = { ...d, ...j, settings: { ...d.settings, ...j.settings } }; if (['sign', 'menu', 'orderUrl'].some(k => k in (j.settings || {}))) { delete r.settings.sign; delete r.settings.menu; delete r.settings.orderUrl; try { localStorage.setItem(KEY, JSON.stringify(r)); } catch (e) { /* keep going */ } } return r; } } catch (e) { /* fall through to fresh data */ }
   const d = defaults(); seed(d); return d;
@@ -87,7 +87,7 @@ function stats(mk) {
 }
 
 /* ---------- ui state & helpers ---------- */
-const ui = { route: 'home', id: '', month: mkey(today()), ofilter: 'active', mtab: 'all', notePhoto: '', imgFiles: [], imgOut: [], vidUrl: '', vidOut: '', ytRes: null };
+const ui = { route: 'home', id: '', month: mkey(today()), ofilter: 'active', mtab: 'all', notePhoto: '', imgFiles: [], imgOut: [], vidUrl: '', vidOut: '', ytRes: null, cal: mkey(today()), day: today(), oback: 'orders' };
 /* an important message stays for 6 seconds and is not replaced by a normal one */
 function toast(msg, important) { if (!important && Date.now() < (toast.hold || 0)) return; if (important) toast.hold = Date.now() + 6000; const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hide'), important ? 6000 : 3200); }
 /* While a form is open, the phone's Back button closes the form instead of leaving the page. */
@@ -193,7 +193,7 @@ function pageOrder(id) {
     <button class="btn sec" data-go="note/new?order=${esc(o.id)}">📝 Customization note</button></div>
     ${notes.map(n => `<div class="item" data-go="note/${esc(n.id)}"><b>${esc(n.title)}</b><small>${fdate(n.date)}</small></div>`).join('')}</div>
   <div class="btns"><button class="btn sec" data-act="editorder" data-id="${esc(o.id)}">Edit order</button><button class="btn red" data-act="delorder" data-id="${esc(o.id)}">Delete</button></div>`;
-  return { t: 'Order', back: 'orders', html };
+  return { t: 'Order', back: ui.oback, html };
 }
 
 function pageMoney() {
@@ -208,6 +208,48 @@ function pageMoney() {
   <div class="card">${rows.length ? rows.map(r => `<div class="item" ${r.go ? `data-go="${esc(r.go)}"` : `data-act="editexp" data-id="${esc(r.id)}"`}><div><b>${esc(r.label)}</b><small>${fdate(r.date)} · ${esc(r.sub)}</small></div><b class="${r.k}">${r.k === 'in' ? '+' : '−'} ${inr(r.amt)}</b></div>`).join('') : '<div class="empty">No entries this month.</div>'}</div>
   <div class="note">Money in comes from payments on orders. Add costs with the + button.</div>`;
   return { t: 'Money', html, fab: 'newexp' };
+}
+
+/* ---------- calendar and daily cake limit ---------- */
+/* One order counts as one cake. A limit for one date (0 = day off) wins over the usual limit. null = no limit. */
+const usualMax = () => Math.max(0, Math.round(num(DB.settings.dayMax)));
+const ownMax = d => { const x = DB.settings.days, v = x && Object.hasOwn(x, d) ? x[d] : null; return Number.isInteger(v) && v >= 0 ? v : null; };
+const maxOn = d => ownMax(d) ?? (usualMax() || null);
+const cakes = n => n + ' cake' + (n === 1 ? '' : 's');
+/* cakes per delivery date, without cancelled orders and without the order being edited */
+function dayCounts(skip) { const m = new Map(); DB.orders.forEach(o => { if (live(o) && o.id !== skip) m.set(o.delivery, (m.get(o.delivery) || 0) + 1); }); return m; }
+const noRoom = (d, m) => { const x = maxOn(d); return x !== null && (m.get(d) || 0) >= x; };
+function nextFree(d, m) { for (let i = 1; i <= 366; i++) { const x = addDays(d, i); if (!noRoom(x, m)) return x; } return ''; }
+function pageCalendar() {
+  const mk = ui.cal, [y, m] = mk.split('-').map(Number), now = today(), n = dayCounts(), usual = usualMax(), day = ui.day;
+  const cells = Array(new Date(y, m - 1, 1).getDay()).fill('<span></span>');
+  for (let i = 1, last = new Date(y, m, 0).getDate(); i <= last; i++) {
+    const d = mk + '-' + pad(i), c = n.get(d) || 0, x = maxOn(d), off = x === 0, full = x !== null && c >= x;
+    const cls = [d < now ? 'past' : off ? 'off' : full ? 'full' : c ? 'some' : '', d === now ? 'now' : '', d === day ? 'on' : ''].join(' ');
+    const say = off ? 'day off' + (c ? ', ' + cakes(c) : '') : x === null ? cakes(c) : c + ' of ' + cakes(x) + (full ? ', full' : '');
+    cells.push(`<button class="${cls}" data-act="calday" data-k="${d}" aria-label="${esc(longDate(d) + ', ' + say)}" aria-pressed="${d === day}"><b>${i}</b><small>${off ? 'Off' + (c ? ' ' + c : '') : c ? (x === null ? c : c + '/' + x) : ''}</small></button>`);
+  }
+  const list = DB.orders.filter(o => live(o) && o.delivery === day).sort((a, b) => (a.time || '').localeCompare(b.time || '')), x = maxOn(day), left = x === null ? 0 : x - list.length;
+  const state = x === 0 ? 'Day off' + (list.length ? ', but ' + cakes(list.length) + ' booked' : '') : x === null ? cakes(list.length) : `${list.length} of ${cakes(x)} · ${left > 0 ? left + ' more can fit' : left === 0 ? 'Full' : -left + ' over your limit'}`;
+  return { t: 'Calendar', html: `
+  <div class="card"><div class="row"><div><small>Daily limit</small><b>${usual ? cakes(usual) + ' a day' : 'Not set'}</b></div><button class="btn sec sm" data-act="calmax">${usual ? 'Change' : 'Set limit'}</button></div>${usual ? '' : '<div class="note">Set how many cakes you can make in a day. The app then warns you before you take too many.</div>'}</div>
+  <div class="monthbar"><button class="iconbtn" data-act="calprev" aria-label="Previous month">‹</button><b>${esc(mname(mk))}</b><button class="iconbtn" data-act="calnext" aria-label="Next month">›</button></div>
+  <div class="card"><div class="cal calhead" aria-hidden="true">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(w => `<small>${w}</small>`).join('')}</div><div class="cal">${cells.join('')}</div>
+    <div class="legend"><span><i class="dot some"></i>Booked</span><span><i class="dot full"></i>Full</span><span><i class="dot off"></i>Day off</span></div>${mk !== mkey(now) || day !== now ? '<div class="btns one"><button class="btn sec" data-act="caltoday">Go to today</button></div>' : ''}</div>
+  <div class="card" id="calDay"><h3>${esc(longDate(day))}</h3><div class="${x !== null && left <= 0 ? 'warn' : 'mut'}">${state}</div>
+    ${list.map(o => `<div class="item" data-go="order/${esc(o.id)}"><div><b>${esc(cust(o.custId).name)} · ${esc(o.cake)}</b><small>${[ftime(o.time), o.weight + ' kg'].filter(Boolean).map(esc).join(' · ')}</small></div><div class="r">${pill(o.status)}</div></div>`).join('')}
+    ${day < now ? '' : '<div class="btns"><button class="btn" data-act="caladd">+ Add order</button><button class="btn sec" data-act="calone1">Limit for this day</button></div>'}</div>` };
+}
+/* under the delivery date in the order form: how busy that day is, and the next day with room */
+function dayNote() {
+  const f = orderForm(), b = $('#dayNote'); if (!f || !b) return false;
+  const d = f.elements.delivery.value, o = DB.orders.find(x => x.id === f.dataset.id), m = dayCounts(f.dataset.id), c = m.get(d) || 0, x = d ? maxOn(d) : null;
+  const clash = !!d && d >= today() && !(o && (o.delivery === d || !live(o))) && noRoom(d, m), free = clash ? nextFree(d, m) : '';
+  b.classList.toggle('hide', !d || (x === null && !c)); b.classList.toggle('full', clash);
+  b.innerHTML = `<span>${x === 0 ? '<b>Day off</b>' : (clash ? '<b>Day full.</b> ' : '') + (x === null ? cakes(c) + ' already that day' : c + ' of ' + cakes(x) + ' booked')}</span>${free ? `<button type="button" class="chip" data-act="usefree" data-k="${free}">Use ${esc(fdate(free))}</button>` : ''}`;
+  if (f.dataset.okday !== d) delete f.dataset.okday; /* another date was picked: ask again */
+  f.querySelector('[type=submit]').textContent = clash && f.dataset.okday === d ? 'Save anyway' : 'Save';
+  return clash;
 }
 
 function pageTools() {
@@ -344,9 +386,9 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { home: pageHome, orders: pageOrders, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings };
-const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
-const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', money: 'money' }[r] || 'tools');
+const routes = { home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, settings: pageSettings };
+const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['calendar', '📅', 'Calendar'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
+const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', calendar: 'calendar', money: 'money' }[r] || 'tools');
 
 function render(keep) {
   const y = window.scrollY, page = (routes[ui.route] || pageHome)(ui.id);
@@ -356,7 +398,7 @@ function render(keep) {
   window.scrollTo(0, keep ? y : 0);
   bindAfter();
 }
-function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); closeSheet(); render(); saveLast(); if (ui.route === 'import') loadShare(); }
+function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); if (tabOf(ui.route) === ui.route) ui.oback = ui.route === 'calendar' ? 'calendar' : 'orders'; closeSheet(); render(); saveLast(); if (ui.route === 'import') loadShare(); }
 /* Android can close the app in the background. Reopening within 30 minutes returns to the same page, with Home behind it. */
 const LAST = 'cc_last', LAST_MS = 30 * 60000;
 function saveLast() { try { localStorage.setItem(LAST, JSON.stringify({ h: ui.route + (ui.id ? '/' + ui.id : ''), t: Date.now() })); } catch (e) { /* storage full: opens on Home */ } }
@@ -392,6 +434,7 @@ function orderSheet(o, pre, hint, imp) {
     ${o ? '' : `<label>${imp ? 'More photos (optional)' : "Customer's photos (optional, up to 6)"}</label><input type="file" name="photos" accept="image/*" multiple>`}</div>
   <div data-step="3">
     <div class="grid2"><div><label>Delivery date</label><input type="date" name="delivery" required value="${esc(v.delivery)}"></div><div><label>Time</label><input type="time" name="time" value="${esc(v.time)}"></div></div>
+    <div class="daynote hide" id="dayNote" role="status"></div>
     <label>Delivery address</label><input name="address" maxlength="160" value="${esc(v.address)}">
     <div class="${o ? '' : 'grid3'}"><div><label>Price (₹)</label><input type="number" name="price" required min="0" step="1" value="${v.price}"></div>${o ? '' : `<div><label>Advance (₹)</label><input type="number" name="advance" min="0" step="1" value="${num(v.advance) || ''}"></div><div><label>Paid by</label><select name="method">${opts(['UPI', 'Cash', 'Bank'], v.method)}</select></div>`}</div>
     <details${num(v.cc) || num(v.dc) || v.cn || v.notes ? ' open' : ''}><summary>Extra charges, notes and booking date</summary>
@@ -410,7 +453,7 @@ function showStep(n) {
   $('#sheet').querySelectorAll('.steps button').forEach(b => { const k = +b.dataset.k; b.classList.toggle('on', k === n); b.classList.toggle('done', k < n); if (k === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
   const hide = (a, x) => f.querySelector(a).classList.toggle('hide', x);
   hide('[data-act=oback]', n === 1); hide('[data-act=close],[data-act=dropdraft]', n !== 1); hide('[data-act=onext]', n === 3); hide('[type=submit]', n !== 3 && !f.dataset.id);
-  orderTotal(); $('.sheetbox').scrollTop = 0; $('#stepTitle').focus({ preventScroll: true });
+  orderTotal(); dayNote(); $('.sheetbox').scrollTop = 0; $('#stepTitle').focus({ preventScroll: true });
 }
 /* going forward checks the steps being left; the first empty field is shown */
 function goStep(n) {
@@ -427,13 +470,23 @@ function paySheet(id) { const o = DB.orders.find(x => x.id === id); openSheet(`<
 function expSheet(e) { const v = e || { date: today(), cat: 'Ingredients', amt: '', note: '', method: 'UPI' }; openSheet(`<h2>${e ? 'Edit cost' : 'Add cost'}</h2><form data-form="exp" data-id="${e ? esc(e.id) : ''}"><label>Category</label><select name="cat">${opts(EXP_CATS, v.cat)}</select><div class="grid2"><div><label>Amount (₹)</label><input type="number" name="amt" required min="1" step="1" value="${v.amt}"></div><div><label>Date</label><input type="date" name="date" required value="${esc(v.date)}"></div></div><label>Paid by</label><select name="method">${opts(['UPI', 'Cash', 'Card', 'Bank'], v.method)}</select><label>Note</label><input name="note" maxlength="120" value="${esc(v.note)}"><div class="btns"><button class="btn" type="submit">Save</button>${e ? `<button class="btn red" type="button" data-act="delexp" data-id="${esc(e.id)}">Delete</button>` : '<button class="btn sec" type="button" data-act="close">Cancel</button>'}</div></form>`); }
 function confirmSheet(msg, act, id) { openSheet(`<h2>Are you sure?</h2><p>${esc(msg)}</p><div class="btns"><button class="btn red" data-act="${act}" data-id="${esc(id || '')}">Yes</button><button class="btn sec" data-act="close">No</button></div>`); }
 
+function calMonth(n) { ui.cal = addM(ui.cal, n); ui.day = ui.cal === mkey(today()) ? today() : ui.cal + '-01'; render(true); }
+function setDay(n) { const S = DB.settings; S.days = { ...S.days }; if (n === null) delete S.days[ui.day]; else S.days[ui.day] = n; const kept = save(); closeSheet(); render(true); if (kept) toast('Saved'); }
+const capMax = v => Math.min(99, Math.max(0, Math.round(num(v))));
+
 const acts = {
   close: closeSheet,
   ostep: d => goStep(+d.k), onext: () => goStep(+orderForm().dataset.at + 1), oback: () => showStep(+orderForm().dataset.at - 1),
   mprev: () => { ui.month = addM(ui.month, -1); render(true); }, mnext: () => { ui.month = addM(ui.month, 1); render(true); },
   ofilter: d => { ui.ofilter = d.k; ui.olimit = 100; render(true); }, omore: () => { ui.olimit = (ui.olimit || 100) + 100; render(true); }, mtab: d => { ui.mtab = d.k; render(true); },
   neworder: () => { const v = readDraft(); orderSheet(null, v, v ? '<div class="banner">This is the order you had not finished. Add any photos again. Tap Cancel to clear it.</div>' : ''); }, dropdraft: () => { dropDraft(); closeSheet(); }, editorder: d => orderSheet(DB.orders.find(o => o.id === d.id)),
-  setstatus: d => { DB.orders.find(o => o.id === d.id).status = d.k; save(); render(true); },
+  setstatus: d => { const o = DB.orders.find(o => o.id === d.id), back = !live(o); o.status = d.k; const kept = save(); render(true); if (kept && back && live(o) && o.delivery >= today() && noRoom(o.delivery, dayCounts(o.id))) toast(fdate(o.delivery) + ' is now over your daily limit'); },
+  calday: d => { ui.day = d.k; render(true); }, calprev: () => calMonth(-1), calnext: () => calMonth(1), caltoday: () => { ui.day = today(); ui.cal = mkey(ui.day); render(true); },
+  calmax: () => openSheet(`<h2>Daily limit</h2><p class="mut">How many cakes can you make in a day? Every order counts as one cake.</p><form data-form="calmax"><label>Cakes a day (0 = no limit)</label><input type="number" name="max" inputmode="numeric" required min="0" max="99" step="1" value="${usualMax() || ''}"><div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
+  calone1: () => openSheet(`<h2>${esc(longDate(ui.day))}</h2><p class="mut">Only this day changes. Orders already booked stay.</p><form data-form="calone"><label>Cakes on this day (0 = day off)</label><input type="number" name="max" inputmode="numeric" required min="0" max="99" step="1" value="${maxOn(ui.day) ?? ''}"><div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="caloff">Day off</button></div>${ownMax(ui.day) === null ? '' : `<div class="btns one"><button class="btn sec" type="button" data-act="calusual">Back to usual (${usualMax() ? cakes(usualMax()) : 'no limit'})</button></div>`}<div class="btns one"><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`),
+  caloff: () => setDay(0), calusual: () => setDay(null),
+  caladd: () => { const v = readDraft(); orderSheet(null, { ...v, delivery: ui.day }, v ? '<div class="banner">This is the order you had not finished, now for ' + esc(fdate(ui.day)) + '. Add any photos again. Tap Cancel to clear it.</div>' : ''); },
+  usefree: d => { orderForm().elements.delivery.value = d.k; dayNote(); const f = orderForm(); if (!f.dataset.id && !f.dataset.imp) keepDraft(f); },
   addpay: d => paySheet(d.id),
   delpay: d => confirmSheet('Remove this payment?', 'delpay2', d.id + '|' + d.k),
   delpay2: d => { const [oid, pid] = d.id.split('|'), o = DB.orders.find(x => x.id === oid); o.pay = o.pay.filter(p => p.id !== pid); save(); closeSheet(); render(true); },
@@ -468,10 +521,14 @@ const acts = {
 };
 
 const forms = {
+  calmax: d => { DB.settings.dayMax = capMax(d.max); const kept = save(); closeSheet(); render(true); if (kept) toast('Saved'); },
+  calone: d => setDay(capMax(d.max)),
   order: (d, form) => {
     const picks = form.elements.photos ? [...form.elements.photos.files].slice(0, 6) : [];
     const { id, imp } = $('form[data-form=order]').dataset, name = d.cname.trim(), phone = d.cphone.trim();
     if (num(d.weight) <= 0 || num(d.price) < 0) return toast('Check weight and price');
+    /* a full day asks once more; a quick double tap does not count as the second answer */
+    if (dayNote() && (form.dataset.okday !== d.delivery || Date.now() - form.dataset.okat < 700)) { if (form.dataset.okday !== d.delivery) { form.dataset.okday = d.delivery; form.dataset.okat = Date.now(); } showStep(3); return toast(fdate(d.delivery) + (maxOn(d.delivery) ? ' is full' : ' is your day off') + '. Pick another day or tap Save anyway.'); }
     let made = null;
     const old = id && DB.orders.find(o => o.id === id), cur = old && DB.customers.find(x => x.id === old.custId), sameName = x => x.name.toLowerCase() === name.toLowerCase(), samePhone = x => !!phone && !!x.phone && waNum(x.phone) === waNum(phone);
     let c;
@@ -481,6 +538,7 @@ const forms = {
     const base = { custId: c.id, cake: d.cake.trim(), details: d.details.trim(), weight: num(d.weight), price: num(d.price), cc: Math.max(0, num(d.cc)), cn: String(d.cn || '').trim().slice(0, 80), dc: isPickup(d.address) ? 0 : Math.max(0, num(d.dc)), date: d.date, delivery: d.delivery, time: d.time, address: d.address.trim(), msg: d.msg.trim(), notes: d.notes.trim(), src: SOURCES.includes(d.src) ? d.src : '' };
     if (id) { const eo = DB.orders.find(o => o.id === id); Object.assign(eo, base); if (eo.lock) eo.lock = false; }
     else { const o = { id: uid(), status: 'new', pay: [], ...base }; if (num(d.advance) > 0) o.pay.push({ id: uid(), date: today(), amt: num(d.advance), method: d.method }); if (imp && ui.imp && ui.imp.confirmed) o.status = 'confirmed'; DB.orders.push(o); made = o; }
+    if (ui.route === 'calendar') { ui.day = d.delivery; ui.cal = mkey(d.delivery); }
     const kept = save(); closeSheet(); render(true); toast('Order saved'); if (made && kept) { if (!imp) dropDraft(); if (imp || picks.length) finishOrder(made, picks, imp); }
   },
   pay: d => { const o = DB.orders.find(x => x.id === $('form[data-form=pay]').dataset.id); if (num(d.amt) <= 0) return; o.pay.push({ id: uid(), date: d.date, amt: num(d.amt), method: d.method }); save(); closeSheet(); render(true); toast('Payment added'); },
@@ -754,7 +812,7 @@ function formOrder(r) {
   const type = x('cakeType'), fl = x('flavour'), regular = !type || type === 'Regular Cake', line = (l, k) => x(k) ? l + ': ' + x(k) : '';
   return { id: uid(), ref: x('ref').slice(0, 20), custId: c.id, status: 'new', pay: [], cake: (regular ? fl || type || 'Cake' : type + (fl ? ' - ' + fl : '')).slice(0, 60), weight: Math.min(50, Math.max(0, num(x('weight')))), price: 0, cc: 0, cn: '', dc: 0, date: today(), delivery: date, time: /^\d{2}:\d{2}$/.test(x('time')) ? x('time') : '', address: pickup ? '' : x('address').slice(0, 160), msg: x('message').slice(0, 80), src: 'Online form',
     details: [line('Occasion', 'occasion'), line('Shape', 'shape'), line('Design', 'design'), line('Allergies', 'allergies'), line('Reference', 'link')].filter(Boolean).join('. ').slice(0, 900),
-    notes: [twin ? 'CHECK: this customer already had an order for this date' : '', pickup ? 'Pickup' : '', x('weight') === '5+' ? 'Weight: 5 kg or more, please ask' : '', line('Budget ₹', 'budget'), x('notes')].filter(Boolean).join('. ').slice(0, 500) };
+    notes: [twin ? 'CHECK: this customer already had an order for this date' : '', date >= today() && noRoom(date, dayCounts()) ? 'CHECK: this day was already full' : '', pickup ? 'Pickup' : '', x('weight') === '5+' ? 'Weight: 5 kg or more, please ask' : '', line('Budget ₹', 'budget'), x('notes')].filter(Boolean).join('. ').slice(0, 500) };
 }
 async function pullForm(manual) {
   const key = formKey(); if (!key || formBusy || (!manual && Date.now() - formAt < 5 * 60000)) return; formBusy = true; formAt = Date.now();
@@ -858,7 +916,7 @@ document.addEventListener('invalid', e => {
 document.addEventListener('keydown', e => { const f = e.target.form; if (e.key === 'Enter' && !e.isComposing && f && f.dataset.form === 'order' && e.target.matches('input') && +f.dataset.at < 3) { e.preventDefault(); goStep(+f.dataset.at + 1); } });
 document.addEventListener('input', e => {
   const id = e.target.id;
-  const of = e.target.form; if (of && of.dataset.form === 'order') { orderTotal(); if (!of.dataset.id && !of.dataset.imp) keepDraft(of); }
+  const of = e.target.form; if (of && of.dataset.form === 'order') { orderTotal(); if (e.target.name === 'delivery') dayNote(); if (!of.dataset.id && !of.dataset.imp) keepDraft(of); }
   if (id === 'impText') (ui.imp = ui.imp || emptyImp()).text = e.target.value;
   if (id === 'imgQ') $('#imgQv').textContent = e.target.value;
   if (id === 'vS' || id === 'vE') { $('#' + (id === 'vS' ? 'vSv' : 'vEv')).textContent = (+e.target.value).toFixed(1); const v = $('#vid'); if (v && id === 'vS') v.currentTime = +e.target.value; }
