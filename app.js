@@ -275,18 +275,59 @@ function pageInvoices() {
   const rows = DB.invoices.slice().sort((a, b) => b.no.localeCompare(a.no));
   return { t: 'Invoices', back: 'tools', html: `<div class="card">${rows.map(i => { const o = DB.orders.find(x => x.id === i.orderId); return `<div class="item" data-go="invoice/${esc(i.id)}"><div><b>${esc(i.no)}</b><small>${esc(i.cust.name)} · ${fdate(i.date)}</small></div><b>${inr(invTotals(i).total)}</b></div>`; }).join('') || '<div class="empty">No invoices yet. Open an order and tap “Create invoice”.</div>'}</div>` };
 }
+const fdatey = d => d ? new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const ON_PHONE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+/* The invoice PDF is made on this phone. The page is drawn as a picture, so ₹, Hindi and Marathi names always look right. */
+function drawInvoice(x, i, W) {
+  const o = DB.orders.find(z => z.id === i.orderId), t = invTotals(i), p = o ? paid(o) : 0, S = DB.settings, L = 110, R = W - 110, due = t.total - p; let y = 0;
+  const put = (s, px, py, size, o = {}) => { x.font = (o.b ? 'bold ' : '') + size + 'px sans-serif'; x.fillStyle = o.c || '#2b1540'; x.textAlign = o.r ? 'right' : 'left'; x.fillText(s, px, py, o.w || R - L); };
+  const block = (s, px, size, w, o = {}) => { x.font = (o.b ? 'bold ' : '') + size + 'px sans-serif'; for (const l of wrapLines(x, String(s).trim(), w)) { y += size * 1.4; put(l, px, y, size, { ...o, w }); } };
+  const rule = c => { x.fillStyle = c || '#e4d9f2'; x.fillRect(L, y, R - L, 2); };
+  x.fillStyle = '#6a2bb8'; x.fillRect(0, 0, W, 28);
+  y = 130; put('INVOICE', R, y, 60, { b: 1, r: 1, c: '#6a2bb8', w: 420 }); put(i.no, R, y + 56, 34, { b: 1, r: 1, w: 420 }); put('Date: ' + fdatey(i.date), R, y + 104, 30, { r: 1, w: 420 }); if (o && o.no) put('Order: ' + o.no, R, y + 150, 30, { r: 1, w: 420 });
+  y = 60; block(S.shop, L, 60, 920, { b: 1 }); y += 12;
+  for (const s of [S.owner, S.phone, S.address, S.fssai && 'FSSAI: ' + S.fssai]) if (s) block(s, L, 30, 920, { c: '#5f5170' });
+  y = Math.max(y, 290) + 50; rule(); y += 26;
+  block('BILL TO', L, 26, 900, { c: '#5f5170', b: 1 }); block(i.cust.name || 'Customer', L, 40, R - L, { b: 1 }); if (i.cust.phone) block(i.cust.phone, L, 32, R - L);
+  y += 60; x.fillStyle = '#f3ecfb'; x.fillRect(L, y, R - L, 74); y += 49;
+  put('Item', L + 24, y, 30, { b: 1 }); put('Qty', R - 330, y, 30, { b: 1, r: 1 }); put('Amount', R - 24, y, 30, { b: 1, r: 1 }); y += 25;
+  for (const l of i.lines) { const top = y + 14; y = top; block(l.d, L + 24, 32, R - L - 480); put(String(l.q), R - 330, top + 45, 32, { r: 1 }); put(inr(l.q * l.r), R - 24, top + 45, 32, { r: 1, w: 280 }); y += 26; rule(); }
+  y += 20;
+  const row = (k, v, big) => { y += big ? 66 : 54; put(k, R - 620, y, big ? 38 : 32, { b: big, w: 320 }); put(v, R - 24, y, big ? 38 : 32, { b: big, r: 1, w: 280 }); };
+  row('Subtotal', inr(t.sub)); if (i.discount) row('Discount', '− ' + inr(i.discount)); if (i.taxPct) row('Tax ' + i.taxPct + '%', inr(t.tax));
+  y += 24; x.fillStyle = '#e4d9f2'; x.fillRect(R - 620, y, 620, 2); row('Total', inr(t.total), true); row('Paid', inr(p));
+  y += 28; x.fillStyle = due > 0 ? '#fdeaf4' : '#e6f5ec'; x.fillRect(R - 644, y, 644, 92); y -= 6; row(due > 0 ? 'Balance due' : due < 0 ? 'Paid extra' : 'Fully paid', inr(Math.abs(due)), true);
+  y += 90; if (S.upi && due > 0) block('Pay by UPI: ' + S.upi, L, 36, R - L, { b: 1 });
+  y += 30; block('Thank you for ordering with ' + S.shop + '!', L, 32, R - L, { c: '#5f5170' });
+  return y + 90;
+}
+async function invoicePdf(i) {
+  const W = 1654, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = 10;
+  const H = Math.min(8000, Math.max(2339, Math.ceil(drawInvoice(x, i, W)))); c.height = H; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); drawInvoice(x, i, W);
+  const jpg = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no picture')), 'image/jpeg', 0.92)), pw = 595.28, ph = (pw * H / W).toFixed(2);
+  const parts = [], at = []; let n = 0; const add = s => { const b = typeof s === 'string' ? new TextEncoder().encode(s) : s; parts.push(b); n += b.size || b.length; }, obj = (k, s) => { at[k] = n; add(k + ' 0 obj\n' + s); };
+  const draw = `q ${pw} 0 0 ${ph} 0 0 cm /I Do Q`, title = [...('Invoice ' + i.no)].map(z => z.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+  add('%PDF-1.4\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, '<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</DisplayDocTitle true>>>>\nendobj\n'); obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${pw} ${ph}]/Resources<</XObject<</I 5 0 R>>>>/Contents 4 0 R>>\nendobj\n`);
+  obj(4, `<</Length ${draw.length}>>\nstream\n${draw}\nendstream\nendobj\n`);
+  obj(5, `<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.size}>>\nstream\n`); add(jpg); add('\nendstream\nendobj\n');
+  obj(6, `<</Title<FEFF${title}>>>\nendobj\n`);
+  const start = n; add('xref\n0 7\n0000000000 65535 f \n' + at.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<</Size 7/Root 1 0 R/Info 6 0 R>>\nstartxref\n${start}\n%%EOF\n`);
+  return new File(parts, 'Invoice-' + i.no.replace(/[^\w-]/g, '') + '.pdf', { type: 'application/pdf' });
+}
 function pageInvoice(id) {
   const i = DB.invoices.find(x => x.id === id); if (!i) return { t: 'Invoice', back: 'invoices', html: '<div class="empty">Not found.</div>' };
   const o = DB.orders.find(x => x.id === i.orderId), t = invTotals(i), p = o ? paid(o) : 0, S = DB.settings;
-  const text = `${S.shop} invoice ${i.no}\n${i.lines.map(l => `${l.d}: ${inr(l.q * l.r)}`).join('\n')}\nTotal: ${inr(t.total)}\nPaid: ${inr(p)}\nBalance: ${inr(t.total - p)}${S.upi ? `\nPay by UPI: ${S.upi}` : ''}`;
-  ui.shareText = text; ui.shareNo = i.no; ui.sharePhone = i.cust.phone;
-  const html = `<div class="invoice"><div class="row"><div><h2>${esc(S.shop)}</h2><small>${esc(S.owner)} ${esc(S.phone)}<br>${esc(S.address)}${S.fssai ? '<br>FSSAI: ' + esc(S.fssai) : ''}</small></div><div class="r"><b>INVOICE</b><br>${esc(i.no)}<br><small>${fdate(i.date)}${o && o.no ? '<br>Order ' + esc(o.no) : ''}</small></div></div>
+  const html = `<div class="invoice"><div class="row"><div><h2>${esc(S.shop)}</h2><small>${esc(S.owner)} ${esc(S.phone)}<br>${esc(S.address)}${S.fssai ? '<br>FSSAI: ' + esc(S.fssai) : ''}</small></div><div class="r"><b>INVOICE</b><br>${esc(i.no)}<br><small>${fdatey(i.date)}${o && o.no ? '<br>Order ' + esc(o.no) : ''}</small></div></div>
     <p><small>Bill to</small><br><b>${esc(i.cust.name)}</b> ${esc(i.cust.phone)}</p>
     <table><tr><th>Item</th><th class="num">Qty</th><th class="num">Amount</th></tr>${i.lines.map(l => `<tr><td>${esc(l.d)}</td><td class="num">${l.q}</td><td class="num">${inr(l.q * l.r)}</td></tr>`).join('')}
     <tr><td colspan="2">Subtotal</td><td class="num">${inr(t.sub)}</td></tr>${i.discount ? `<tr><td colspan="2">Discount</td><td class="num">− ${inr(i.discount)}</td></tr>` : ''}${i.taxPct ? `<tr><td colspan="2">Tax ${i.taxPct}%</td><td class="num">${inr(t.tax)}</td></tr>` : ''}
     <tr class="tot"><td colspan="2">Total</td><td class="num">${inr(t.total)}</td></tr><tr><td colspan="2">Paid</td><td class="num">${inr(p)}</td></tr><tr class="tot"><td colspan="2">Balance due</td><td class="num">${inr(t.total - p)}</td></tr></table>
     ${S.upi ? `<p>Pay by UPI: <b>${esc(S.upi)}</b></p>` : ''}<p><small>Thank you for ordering with ${esc(S.shop)}! 🎂</small></p></div>
-    <div class="btns noprint"><button class="btn" data-act="printinv">🖨️ Print / Save PDF</button><button class="btn sec" data-act="shareinv">📤 Share text</button></div>
+    <div class="btns one noprint"><button class="btn" data-act="shareinv" data-id="${esc(i.id)}">💬 Send PDF on WhatsApp</button></div>
+    <div class="btns noprint"><button class="btn sec" data-act="saveinv" data-id="${esc(i.id)}">⬇️ Save PDF</button><button class="btn sec" data-act="printinv">🖨️ Print</button></div>
+    <div class="note noprint">${ON_PHONE ? `Choose WhatsApp in the list, then ${esc(i.cust.name) || 'the customer'}. The invoice goes as a PDF file.` : 'The PDF is saved on this computer and the customer’s WhatsApp chat opens. Attach the PDF there.'} Nothing is sent until you tap send.</div>
     <div class="btns one noprint"><button class="btn red" data-act="delinv" data-id="${esc(i.id)}">Delete invoice</button></div>`;
   return { t: i.no, back: o ? 'order/' + o.id : 'invoices', html };
 }
@@ -371,7 +412,7 @@ const HELP = [
   ['Money', [
     ['home', '🏠', 'Your dashboard', ['Home shows money in, money out, profit and what is still to collect.', 'Use the arrows to see another month.', 'Scroll down for reminders, popular cakes and what is coming up.']],
     ['money', '💰', 'Costs and profit', ['Payments on orders show here by themselves.', 'Tap + to add a cost, such as ingredients.', 'Use the buttons to see only money in or money out.']],
-    ['invoice', '🧾', 'Make an invoice', ['Open an order and tap Create invoice.', 'Add a delivery charge, discount or tax if you need to, then tap Create.', 'Print it, save it as a PDF, or share it as text.']]
+    ['invoice', '🧾', 'Make an invoice', ['Open an order and tap Create invoice.', 'Add a delivery charge, discount or tax if you need to, then tap Create.', 'Tap Send PDF on WhatsApp, choose WhatsApp, then the customer.', 'You can also save the PDF or print it.']]
   ]],
   ['Customers', [
     ['customers', '👥', 'Customer list', ['Tap Tools, then Customers.', 'See what each person has spent and still owes.', 'Tap a name to see all their orders.']],
@@ -539,7 +580,20 @@ const acts = {
   delexp: d => { DB.expenses = DB.expenses.filter(e => e.id !== d.id); save(); closeSheet(); render(true); },
   mkinv: d => { const o = DB.orders.find(x => x.id === d.id); openSheet(`<h2>Create invoice</h2><form data-form="inv" data-id="${esc(o.id)}"><div class="grid2"><div><label>Delivery charge (₹)</label><input type="number" name="del" min="0" value="${isPickup(o.address) ? 0 : num(o.dc)}"></div><div><label>Discount (₹)</label><input type="number" name="disc" min="0" value="0"></div></div><label>Tax (%)</label><input type="number" name="tax" min="0" max="28" step="0.5" value="${DB.settings.gst}"><div class="btns"><button class="btn" type="submit">Create</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`); },
   printinv: () => window.print(),
-  shareinv: async () => { try { if (navigator.share) await navigator.share({ title: ui.shareNo, text: ui.shareText }); else { await navigator.clipboard.writeText(ui.shareText); toast('Invoice text copied'); } } catch (e) { /* cancelled */ } },
+  saveinv: async d => { const i = DB.invoices.find(x => x.id === d.id); if (!i) return; try { const f = await invoicePdf(i); download(f.name, f); toast('Invoice PDF saved to your downloads'); } catch (e) { toast('Could not make the PDF. Please try again.'); } },
+  shareinv: async d => {
+    const i = DB.invoices.find(x => x.id === d.id); if (!i || ui.sharing) return; ui.sharing = true;
+    try {
+      const f = await invoicePdf(i), files = [f];
+      if (ON_PHONE && navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') { download(f.name, f); toast('Could not open Share. The PDF is in your downloads; attach it in WhatsApp.'); } }
+      } else {
+        download(f.name, f); const n = waNum(i.cust.phone);
+        toast(n ? 'PDF saved. Attach it in the WhatsApp chat.' : 'PDF saved. This customer has no phone number.');
+        if (n) window.open(`https://wa.me/${n}?text=${encodeURIComponent(`Hi ${i.cust.name}, here is your invoice ${i.no} from ${DB.settings.shop}.`)}`, '_blank', 'noopener,noreferrer');
+      }
+    } catch (e) { toast('Could not make the PDF. Please try again.'); } finally { ui.sharing = false; }
+  },
   delinv: d => { DB.invoices = DB.invoices.filter(i => i.id !== d.id); save(); location.hash = '#/invoices'; },
   newnote: () => { location.hash = '#/note/new'; },
   delnote: d => { DB.notes = DB.notes.filter(n => n.id !== d.id); save(); location.hash = '#/notes'; },
