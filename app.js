@@ -273,7 +273,7 @@ function invTotals(inv) {
 }
 function pageInvoices() {
   const rows = DB.invoices.slice().sort((a, b) => b.no.localeCompare(a.no));
-  return { t: 'Invoices', back: 'tools', html: `<div class="card">${rows.map(i => { const o = DB.orders.find(x => x.id === i.orderId); return `<div class="item" data-go="invoice/${esc(i.id)}"><div><b>${esc(i.no)}</b><small>${esc(i.cust.name)} · ${fdate(i.date)}</small></div><b>${inr(invTotals(i).total)}</b></div>`; }).join('') || '<div class="empty">No invoices yet. Open an order and tap “Create invoice”.</div>'}</div>` };
+  return { t: 'Invoices', back: 'tools', html: `<div class="card">${rows.map(i => `<div class="item" data-go="invoice/${esc(i.id)}"><div><b>${esc(i.no)}</b><small>${esc(i.cust.name)} · ${fdate(i.date)}</small></div><b>${inr(invTotals(i).total)}</b></div>`).join('') || '<div class="empty">No invoices yet. Open an order and tap “Create invoice”.</div>'}</div>` };
 }
 const fdatey = d => d ? new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const ON_PHONE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
