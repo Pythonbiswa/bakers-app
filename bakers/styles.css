@@ -166,9 +166,6 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .item.plain{cursor:default}
 
 /* ---- my videos ---- */
-.reels{max-height:300px;overflow:auto;margin-top:8px}
-.reels .item{width:100%;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:var(--ink);text-align:left;overflow-wrap:anywhere}
-.reels .on{color:var(--pink);font-weight:700}
 .ytitem{color:var(--ink);text-decoration:none}
 @media (pointer:coarse){.folder{display:none}}
 

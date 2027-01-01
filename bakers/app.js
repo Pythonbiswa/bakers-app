@@ -19,7 +19,6 @@ const fdate = d => d ? new Date(d + 'T00:00').toLocaleDateString('en-IN', { day:
 const inr = n => (n < 0 ? '-' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
 const ftime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return ((h + 11) % 12 + 1) + ':' + pad(m) + (h >= 12 ? ' PM' : ' AM'); };
 const waNum = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '91' + d : d.length === 11 && d[0] === '0' ? '91' + d.slice(1) : d; };
-const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
 
 const STATUS = ['new', 'confirmed', 'baking', 'ready', 'delivered', 'cancelled'];
 const CAKES = ['Chocolate Truffle', 'Black Forest', 'Red Velvet', 'Butterscotch', 'Pineapple', 'Fresh Fruit', 'Rasmalai', 'Photo Cake', 'Custom Cake'];
@@ -146,7 +145,7 @@ function stats(mk) {
 }
 
 /* ---------- ui state & helpers ---------- */
-const ui = { route: 'home', id: '', month: mkey(today()), ofilter: 'active', mtab: 'all', notePhoto: '', imgFiles: [], imgOut: [], vidUrl: '', vidOut: '', ytRes: null, cal: mkey(today()), day: today(), oback: 'orders' };
+const ui = { route: 'home', id: '', month: mkey(today()), ofilter: 'active', mtab: 'all', notePhoto: '', ytRes: null, cal: mkey(today()), day: today(), oback: 'orders' };
 /* an important message stays for 6 seconds and is not replaced by a normal one */
 function toast(msg, important) { if (!important && Date.now() < (toast.hold || 0)) return; if (important) toast.hold = Date.now() + 6000; const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hide'), important ? 6000 : 3200); }
 /* While a form is open, the phone's Back button closes the form instead of leaving the page. */
@@ -185,7 +184,7 @@ function pageHome() {
   const star = s.cakes[0], mx = star ? star.n : 1;
   const html = `
   ${DB.settings.demo ? `<div class="banner">You are looking at <b>demo data</b>. <button class="chip" data-act="cleardemo">Clear demo data</button></div>` : ''}
-  ${reminderCard()}${driveHome()}${monthlyCard()}${outreachTile()}
+  ${reminderCard()}${driveHome()}${monthlyCard()}
   <div class="monthbar"><button class="iconbtn" data-act="mprev" aria-label="Previous month">‹</button><b>${esc(mname(mk))}</b><button class="iconbtn" data-act="mnext" aria-label="Next month">›</button></div>
   <div class="kpis">
     <div class="kpi"><small>Money in</small><b class="in">${inr(s.inn)}</b></div>
@@ -363,7 +362,7 @@ function dayNote() {
 
 function pageTools() {
   const tile = (go, ic, l) => `<div class="tile" data-go="${go}"><span>${ic}</span>${l}</div>`;
-  return { t: 'Tools', html: `<div class="tiles">${tile('reports', '📊', 'Reports')}${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('outreach', '📣', 'Flyer &amp; outreach')}${tile('trends', '📈', 'Trends')}${tile('photos', '🖼️', 'Photo editor')}${tile('video', '🎬', 'Video editor')}${tile('myvideos', '📺', 'Instagram &amp; YouTube')}${tile('bulk', '📥', 'Past orders')}${tile('settings', '🔒', 'Settings & security')}${tile('help', '❓', 'Help videos')}</div>` };
+  return { t: 'Tools', html: `<div class="tiles">${tile('reports', '📊', 'Reports')}${tile('customers', '👥', 'Customers')}${tile('invoices', '🧾', 'Invoices')}${tile('notes', '📝', 'Cake notes')}${tile('reviews', '⭐', 'Reviews')}${tile('trends', '📈', 'Trends')}${tile('bulk', '📥', 'Past orders')}${tile('settings', '🔒', 'Settings & security')}${tile('help', '❓', 'Help videos')}</div>` };
 }
 
 function pageCustomers() {
@@ -479,33 +478,6 @@ function pageTrends() {
   return { t: 'Trends', back: 'tools', html };
 }
 
-function pagePhotos() {
-  const out = ui.imgOut;
-  const html = `<div class="card"><h3>Bulk photo editor</h3><p class="note">Photos are processed on your phone and never uploaded.</p>
-    <label>Choose photos</label><input type="file" id="imgFiles" accept="image/*" multiple>
-    <div class="note" id="imgCount">${ui.imgFiles.length} selected</div>
-    <div class="grid2"><div><label>Max width</label><select id="imgW"><option value="1080">1080 px (Instagram)</option><option value="1920">1920 px</option><option value="720">720 px (small)</option><option value="0">Keep size</option></select></div>
-    <div><label>Format</label><select id="imgF"><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option><option value="image/png">PNG</option></select></div></div>
-    <label>Quality <span id="imgQv">80</span>%</label><input type="range" id="imgQ" min="30" max="100" value="80">
-    <label>Watermark text</label><input id="imgWM" maxlength="40" value="${esc(DB.settings.shop)}">
-    <div class="btns one"><button class="btn" data-act="imgrun">Process photos</button></div></div>
-  ${out.length ? `<div class="card"><h3>Results</h3>${out.map(r => `<div class="item"><div class="row"><img class="thumb" alt="Processed photo" src="${r.url}"><div><b>${esc(r.name)}</b><small>${kb(r.before)} → ${kb(r.blob.size)}</small></div></div><button class="btn sm" data-act="imgdl" data-k="${esc(r.name)}">Save</button></div>`).join('')}<div class="btns one"><button class="btn sec" data-act="imgshare">Share / save all</button></div></div>` : ''}`;
-  return { t: 'Photo editor', back: 'tools', html };
-}
-
-function pageVideo() {
-  const html = `<div class="card"><h3>Simple video editor</h3><p class="note">Trim a clip and add a caption. Runs on your phone. Export takes as long as the clip, so keep this screen open.</p>
-    <label>Choose a video</label><input type="file" id="vidFile" accept="video/*">
-    <video id="vid" controls playsinline class="${ui.vidUrl ? '' : 'hide'}"></video>
-    <div id="vidTools" class="${ui.vidUrl ? '' : 'hide'}">
-      <label>Start <span id="vSv">0.0</span> s</label><input type="range" id="vS" min="0" max="10" step="0.1" value="0">
-      <label>End <span id="vEv">10.0</span> s</label><input type="range" id="vE" min="0" max="10" step="0.1" value="10">
-      <label>Caption (optional)</label><input id="vCap" maxlength="80">
-      <div class="btns one"><button class="btn" data-act="vidrun">Export clip</button></div></div>
-    <div class="note" id="vidMsg"></div><div id="vidOutBox"></div></div>`;
-  return { t: 'Video editor', back: 'tools', html };
-}
-
 /* ---------- help: one short silent video per feature, with the same steps in writing ----------
    The videos are this app's own files (help/<name>.mp4), made with made-up orders. They load only when opened. */
 const HELP = [
@@ -528,12 +500,8 @@ const HELP = [
     ['notes', '📝', 'Cake notes', ['Tap Tools, then Cake notes, then +.', 'Write down the flavour, theme, colours, allergies and budget.', 'Link the note to a customer or an order.']],
     ['reviews', '⭐', 'Reviews and review cards', ['Tap Tools, then Reviews, then Feedback from WhatsApp.', 'Tap Ask to open the customer’s chat with the question ready.', 'Copy their reply and paste it here, then tap the order. Check the stars for taste, presentation and creator, and save.', 'Tick the box only if the customer agrees to posting. Reviews under 4 stars stay private.', 'Tap Review card for a picture you can share.']]
   ]],
-  ['Marketing', [
-    ['flyer', '📣', 'Flyer and who to message', ['Tap Tools, then Flyer & outreach.', 'The app suggests customers who have not ordered for a while.', 'Type your new cakes and prices, then tap Make flyer.']],
-    ['trends', '📈', 'Cake trends', ['Search Instagram or YouTube for ideas.', 'Save the good ones to your watchlist with a score.']],
-    ['photos', '🖼️', 'Photo editor', ['Choose up to 60 photos.', 'Pick the size and your watermark, then tap Process photos.', 'Save or share the results.']],
-    ['myvideos', '📺', 'Play all your reels and videos', ['Tap Tools, then Instagram & YouTube.', 'Choose your reels, or a whole folder on a laptop, then tap Play all. They play one after another.', 'For YouTube, save your channel link and tap Play all on YouTube.']],
-    ['video', '🎬', 'Video editor', ['Choose a video from your phone.', 'Set where it starts and ends, and add a caption.', 'Tap Export clip and keep the screen open until it is done.']]
+  ['Ideas', [
+    ['trends', '📈', 'Cake trends', ['Search Instagram or YouTube for ideas.', 'Save the good ones to your watchlist with a score.']]
   ]],
   ['Safety', [
     ['brand', '🎨', 'Your name, logo and colours', ['Type your bakery name when you first open the app.', 'Tap Choose logo. The app takes its colours from your logo.', 'Want another colour? Tap one of the circles.', 'To change it later, tap Tools, then Settings, then Change.']],
@@ -579,7 +547,7 @@ function pageSettings() {
   return { t: 'Settings', back: 'tools', html };
 }
 
-const routes = { reports: pageReports, setup: pageSetup, home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, feedback: pageFeedback, outreach: pageOutreach, trends: pageTrends, photos: pagePhotos, video: pageVideo, myvideos: pageMyVideos, settings: pageSettings, help: pageHelp, bulk: pageBulk };
+const routes = { reports: pageReports, setup: pageSetup, home: pageHome, orders: pageOrders, calendar: pageCalendar, order: pageOrder, import: pageImport, money: pageMoney, tools: pageTools, customers: pageCustomers, customer: pageCustomer, invoices: pageInvoices, invoice: pageInvoice, notes: pageNotes, note: pageNote, reviews: pageReviews, feedback: pageFeedback, trends: pageTrends, settings: pageSettings, help: pageHelp, bulk: pageBulk };
 const TABS = [['home', '🏠', 'Home'], ['orders', '🎂', 'Orders'], ['calendar', '📅', 'Calendar'], ['money', '💰', 'Money'], ['tools', '☰', 'Tools']];
 const tabOf = r => ({ order: 'orders', home: 'home', orders: 'orders', calendar: 'calendar', money: 'money' }[r] || 'tools');
 
@@ -591,7 +559,7 @@ function render(keep) {
   window.scrollTo(0, keep ? y : 0);
   bindAfter();
 }
-function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); if (!DB.settings.shop) ui.route = 'setup'; if (ui.route !== 'setup' && ui.setup) { ui.setup = 0; paint(DB.settings.color); } if (tabOf(ui.route) === ui.route) ui.oback = ui.route === 'calendar' ? 'calendar' : 'orders'; closeSheet(); render(); saveLast(); if (ui.route === 'import') loadShare(); if (ui.route === 'myvideos' && ui.vq) showReel(ui.vq.i, false); }
+function route() { const h = (location.hash.slice(2) || 'home'), i = h.indexOf('/'); ui.route = i < 0 ? h : h.slice(0, i); ui.id = i < 0 ? '' : h.slice(i + 1); if (!DB.settings.shop) ui.route = 'setup'; if (ui.route !== 'setup' && ui.setup) { ui.setup = 0; paint(DB.settings.color); } if (tabOf(ui.route) === ui.route) ui.oback = ui.route === 'calendar' ? 'calendar' : 'orders'; closeSheet(); render(); saveLast(); if (ui.route === 'import') loadShare(); }
 /* Android can close the app in the background. Reopening within 30 minutes returns to the same page, with Home behind it. */
 const leaveSetup = () => { ui.setup = 0; loadBrand(); if (location.hash === '#/home') route(); else location.hash = '#/home'; };
 const LAST = 'bka_last', LAST_MS = 30 * 60000;
@@ -716,9 +684,6 @@ const acts = {
   ytopen: () => { const q = ($('#trQ').value || 'cake').trim(); window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(q), '_blank', 'noopener,noreferrer'); },
   ytfetch: ytFetch,
   ytsave: d => { const v = ui.ytRes[+d.k]; DB.trends.push({ id: uid(), platform: 'YouTube', topic: v.title.slice(0, 100), note: v.channel + ' · ' + v.views + ' views', score: 3, date: today() }); save(); toast('Saved to watchlist'); },
-  imgrun: imgRun, imgdl: d => { const r = ui.imgOut.find(x => x.name === d.k); if (r) download(r.name, r.blob); },
-  imgshare: async () => { const files = ui.imgOut.map(r => new File([r.blob], r.name, { type: r.blob.type })); try { if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files }); else ui.imgOut.forEach((r, i) => setTimeout(() => download(r.name, r.blob), i * 400)); } catch (e) { /* cancelled */ } },
-  vidrun: vidRun,
   cleardemo: () => confirmSheet('Remove all demo orders, expenses, notes and trends? Your own entries stay.', 'cleardemo2'),
   cleardemo2: () => { const own = new Set(DB.orders.filter(o => !o.d).map(o => o.custId)); DB.customers.forEach(c => { if (own.has(c.id)) delete c.d; }); ['customers', 'orders', 'expenses', 'notes', 'trends', 'invoices'].forEach(k => { DB[k] = DB[k].filter(x => !x.d); }); DB.settings.demo = false; save(); closeSheet(); render(true); toast('Demo data cleared'); },
   eraseall: () => confirmSheet('Erase ALL data on this phone, including your orders and settings? Export a backup first.', 'eraseall2'),
@@ -913,7 +878,7 @@ function driveCard() {
     ${D ? '<div class="btns"><button class="btn" data-act="drivesave">Save now</button><button class="btn sec" data-act="driveget">Restore</button></div><div class="btns one"><button class="btn sec" data-act="driveoff">Disconnect</button></div>' : '<div class="btns one"><button class="btn" data-act="drivesave">Connect Google Drive</button></div>'}</div>`;
 }
 
-/* ---------- tools: YouTube, photos, video ---------- */
+/* ---------- cake trends: YouTube search with the baker's own key ---------- */
 async function ytFetch() {
   const key = DB.settings.yt, q = ($('#trQ').value || 'cake design').trim();
   if (!key) { toast('Add your YouTube key in Settings first'); return; }
@@ -930,41 +895,6 @@ async function ytFetch() {
   } catch (e) { ui.ytRes = { err: 'Could not load: ' + e.message }; }
   render(true);
 }
-async function imgRun() {
-  if (!ui.imgFiles.length) return toast('Choose photos first');
-  const maxW = +$('#imgW').value, fmt = $('#imgF').value, q = +$('#imgQ').value / 100, wm = $('#imgWM').value.trim(), ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png' }[fmt];
-  ui.imgOut.forEach(r => URL.revokeObjectURL(r.url)); ui.imgOut = [];
-  for (const [i, f] of ui.imgFiles.entries()) {
-    try {
-      const bmp = await createImageBitmap(f); let w = bmp.width, h = bmp.height;
-      if (maxW && w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
-      const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(bmp, 0, 0, w, h);
-      if (wm) { const fs = Math.max(14, Math.round(w * 0.04)); x.font = `bold ${fs}px sans-serif`; x.textAlign = 'right'; x.textBaseline = 'bottom'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = fs / 4; x.fillStyle = 'rgba(255,255,255,.9)'; x.fillText(wm, w - fs * 0.6, h - fs * 0.5); }
-      const blob = await new Promise(r => c.toBlob(r, fmt, q));
-      ui.imgOut.push({ name: `cake-${pad(i + 1)}.${ext}`, blob, url: URL.createObjectURL(blob), before: f.size });
-    } catch (e) { toast('Skipped a photo that could not be read'); }
-  }
-  render(true);
-}
-function vidRun() {
-  const v = $('#vid'), s = num($('#vS').value), e = num($('#vE').value), cap = $('#vCap').value.trim(), msg = $('#vidMsg');
-  if (!v.src || e <= s) return toast('Pick a clip and set End after Start');
-  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { msg.textContent = 'This browser cannot export video. Try Chrome.'; return; }
-  const sc = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)), cw = Math.round(v.videoWidth * sc), ch = Math.round(v.videoHeight * sc), cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-  const x = cv.getContext('2d'), stream = cv.captureStream(30);
-  try { v.captureStream().getAudioTracks().forEach(t => stream.addTrack(t)); } catch (err) { /* no audio */ }
-  const mime = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '', rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined), chunks = [];
-  rec.ondataavailable = ev => ev.data.size && chunks.push(ev.data);
-  rec.onstop = () => { const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' }), ext = blob.type.includes('mp4') ? 'mp4' : 'webm'; msg.textContent = 'Done: ' + kb(blob.size); $('#vidOutBox').innerHTML = `<div class="btns one"><button class="btn" data-act="viddl">Save clip</button></div>`; ui.vidOut = blob; ui.vidExt = ext; v.pause(); };
-  const draw = () => {
-    x.drawImage(v, 0, 0, cw, ch);
-    if (cap) { const fs = Math.round(cw * 0.06); x.font = `bold ${fs}px sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(0, ch - fs * 2, cw, fs * 1.6); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(cap, cw / 2, ch - fs * 1.2, cw * 0.94); }
-    msg.textContent = `Exporting… ${Math.max(0, Math.round((v.currentTime - s) / (e - s) * 100))}%`;
-    if (v.currentTime >= e || v.ended) { rec.stop(); return; } requestAnimationFrame(draw);
-  };
-  v.onseeked = () => { v.onseeked = null; rec.start(); v.play().then(() => requestAnimationFrame(draw)); }; v.currentTime = s;
-}
-acts.viddl = () => download('cake-video.' + (ui.vidExt || 'webm'), ui.vidOut);
 acts.addref = d => openSheet(`<h2>Customer photo</h2><form data-form="ref" data-id="${esc(d.id)}"><label>Photo the customer sent</label><input type="file" name="photo" accept="image/*" required><label>Their instructions</label><textarea name="ins" rows="4" maxlength="400" placeholder="e.g. same design, pink roses, no nuts"></textarea><div class="btns"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`);
 acts.addafter = () => $('#afterIn').click();
 acts.editreview = d => reviewSheet(DB.orders.find(o => o.id === d.id));
@@ -992,18 +922,6 @@ acts.monthlyshare = async () => {
 acts.remmonth = () => openSheet(`<h2>Monthly backup reminder</h2><p class="mut">This makes a calendar reminder that repeats every month. Your phone's calendar then reminds you, even when the app is closed. It contains no customer data.</p><form data-form="remmonth"><div class="grid2"><div><label>Day of the month (1 to 28)</label><input name="day" type="number" min="1" max="28" step="1" value="${esc(DB.settings.remDay || 25)}" required></div><div><label>Time</label><input name="time" type="time" value="${esc(DB.settings.remTime || '20:00')}" required></div></div><div class="btns"><button class="btn" type="submit">Make reminder</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`);
 acts.calone = d => { const o = DB.orders.find(x => x.id === d.id); if (o) { download('cake-order-' + o.delivery + '.ics', makeIcs([o])); toast('Open the downloaded file to add it to your calendar'); } };
 acts.calall = () => { const r = reminders(), l = [...r.overdue, ...r.today, ...r.tomorrow]; if (l.length) { download('upcoming-orders.ics', makeIcs(l)); toast('Open the downloaded file to add them to your calendar'); } };
-acts.outmsg = d => { (DB.settings.out = DB.settings.out || {})[d.id] = today(); save(); toast('Marked as messaged. Attach the flyer in WhatsApp.'); };
-acts.outskip = d => { (DB.settings.out = DB.settings.out || {})[d.id] = today(); save(); render(true); };
-acts.flyshare = () => { ui.cardBlob = ui.flyBlob; ui.cardName = 'new-cakes-flyer.jpg'; acts.cardshare(); };
-forms.flyer = async d => {
-  const items = [0, 1, 2, 3].map(i => ({ n: (d['n' + i] || '').trim(), p: (d['p' + i] || '').trim(), f: d['fp' + i] })).filter(x => x.n);
-  if (!items.length) return toast('Type at least one cake name');
-  DB.settings.fly = { head: (d.head || '').trim(), offer: (d.offer || '').trim(), items: items.map(({ n, p }) => ({ n, p })) }; save();
-  try {
-    ui.flyBlob = ui.cardBlob = await makeFlyer(DB.settings.fly, items.map(x => x.f)); ui.cardName = 'new-cakes-flyer.jpg'; const u = URL.createObjectURL(ui.cardBlob);
-    openSheet(`<h2>Your flyer</h2><img class="photo slide" alt="New cakes flyer" src="${u}"><div class="btns"><button class="btn" data-act="cardsave">Save flyer</button><button class="btn sec" data-act="cardshare">Share</button></div><div class="note">Share opens your phone's share list. Pick WhatsApp and then the customer.</div><div class="btns one"><button class="btn sec" data-act="close">Close</button></div>`);
-  } catch (e) { toast('Could not make the flyer'); }
-};
 forms.monthly = async d => {
   const k = ui.monthKey;
   try { const files = await monthlyFiles(k, d.pw, !!d.ph); for (const f of files) { download(f.name, f.blob); await new Promise(r => setTimeout(r, 500)); } markMonthly(k); closeSheet(); render(true); toast(files.length + ' file' + (files.length > 1 ? 's' : '') + ' saved to your downloads'); }
@@ -1411,67 +1329,6 @@ async function fbFile(f) {
     const m = /^WhatsApp Chat (?:with|-) (.+?)(?: \(\d+\))?\.txt$/i.exec(name); findFeedback(t.slice(-200000), m ? m[1].trim() : ''); } catch (e) { toast('Could not read that chat. Paste the message instead.'); }
 }
 
-/* ---------- my videos: play all reels from this device one by one, and open the YouTube channel's full list ----------
-   No sign-in here. Chosen files are only played, never copied or uploaded, and are forgotten when the app closes. */
-function ytList(s) {
-  s = String(s || '').trim(); let m;
-  if ((m = /[?&]list=([\w-]{10,60})/.exec(s)) || (m = /^((?:PL|UU)[\w-]{10,60})$/.exec(s))) return { list: m[1] };
-  if ((m = /(?:^|\/channel\/)(UC[\w-]{22})(?![\w-])/.exec(s))) return { list: 'UU' + m[1].slice(2) };
-  if ((m = /(?:^|youtube\.com\/)@([\w.-]{2,40})/.exec(s))) return { handle: m[1] };
-  return null;
-}
-const igName = s => { const m = /(?:instagram\.com\/|^@?)([\w.]{1,30})\/?(?:[?#].*)?$/.exec(String(s || '').trim()); return m ? m[1] : ''; };
-const isVideo = f => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv)$/i.test(f.name);
-const SORTS = { old: ['Oldest first', (a, b) => a.lastModified - b.lastModified], new: ['Newest first', (a, b) => b.lastModified - a.lastModified], name: ['By name', (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })] };
-function pageMyVideos() {
-  const S = DB.settings, Y = ytList(S.ytch), V = ui.vq, L = ui.ytAll, ig = igName(S.insta);
-  const first = L && !L.err && L.items[0], url = first ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(first.id) + '&list=' + encodeURIComponent(L.list) : Y ? (Y.list ? 'https://www.youtube.com/playlist?list=' + encodeURIComponent(Y.list) : 'https://www.youtube.com/@' + encodeURIComponent(Y.handle) + '/videos') : '';
-  const html = `<div class="card"><h3>📷 Instagram reels</h3><p class="note">Instagram has no “play all”, so choose the reels saved on this device. They play here one after another. Nothing is uploaded.</p>
-    ${V && V.files.length ? `<video id="reel" class="helpvid" controls playsinline></video><p class="mut" id="reelNow" role="status"></p>
-    <div class="btns"><button class="btn sec" data-act="reelprev">‹ Previous</button><button class="btn sec" data-act="reelnext">Next ›</button></div>
-    <div class="btns one"><button class="btn" data-act="reelall">▶ Play all (${V.files.length})</button></div>
-    <label>Order</label><select id="reelSort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${V.sort === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
-    <div class="reels">${V.files.map((f, i) => `<button class="item" data-act="reelgo" data-k="${i}"><span>${i + 1}. ${esc(f.name)}</span></button>`).join('')}</div>` : ''}
-    <label>Choose videos</label><input type="file" id="reelFiles" accept="video/*" multiple>
-    <div class="folder"><label>Or a whole folder</label><input type="file" id="reelFolder" webkitdirectory multiple></div>
-    ${ig ? `<div class="btns one"><a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/${esc(ig)}/">Open @${esc(ig)} on Instagram</a></div>` : ''}</div>
-  <div class="card"><h3>▶️ YouTube</h3>${Y ? `<p class="note">${first ? 'Starts with the first video below and carries on through the list, on YouTube.' : Y.list ? 'Opens all your videos on YouTube. Tap Play all there and they play one after another.' : 'Opens your channel’s videos on YouTube. For a Play all list, paste your channel link with /channel/UC… below, or save a YouTube key in Settings.'}</p>
-    <div class="btns one"><a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(url)}">▶ Play all on YouTube</a></div>
-    ${S.yt ? '<div class="btns one"><button class="btn sec" data-act="ytall">Show my videos here</button></div>' : ''}
-    ${L ? (L.err ? `<p class="out">${esc(L.err)}</p>` : `<div class="note">${L.items.length} videos</div>` + L.items.map(v => `<a class="item ytitem" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}&amp;list=${encodeURIComponent(L.list)}"><div class="row"><img class="thumb" alt="" src="${esc(v.thumb)}"><div><b>${esc(v.title)}</b><small>${fdate(v.date)}</small></div></div></a>`).join('')) : ''}` : '<div class="empty">Add your channel link below.</div>'}</div>
-  <form class="card" data-form="vids"><h3>My accounts</h3><label>YouTube channel link</label><input name="ytch" maxlength="200" placeholder="https://www.youtube.com/channel/UC…" value="${esc(S.ytch || '')}"><label>Instagram name</label><input name="insta" maxlength="100" placeholder="yourshop" value="${esc(S.insta || '')}"><div class="btns one"><button class="btn" type="submit">Save</button></div><div class="note">Only the names are kept, on this device. No password is needed.</div></form>`;
-  return { t: 'Instagram & YouTube', back: 'tools', html };
-}
-function takeReels(files) {
-  const list = [...files].filter(isVideo); if (!list.length) return toast('No videos found there');
-  const sort = (ui.vq && ui.vq.sort) || 'old'; ui.vq = { files: list.sort(SORTS[sort][1]).slice(0, 1000), sort, i: 0, bad: 0 }; if (ui.route === 'myvideos') { render(); showReel(0, false); }
-}
-function showReel(i, play) {
-  const V = ui.vq, v = $('#reel'); if (!V || !v || !V.files[i]) return; V.i = i; if (V.url) URL.revokeObjectURL(V.url); V.url = URL.createObjectURL(V.files[i]); v.src = V.url;
-  $('#reelNow').textContent = (i + 1) + ' of ' + V.files.length + ': ' + V.files[i].name; document.querySelectorAll('.reels .item').forEach((b, k) => { b.classList.toggle('on', k === i); if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
-  if (play) v.play().catch(() => { /* a file that cannot play is handled by its error event */ });
-}
-acts.reelall = () => { ui.vq.bad = 0; showReel(0, true); $('#reel').scrollIntoView({ block: 'center' }); };
-acts.reelgo = d => { ui.vq.bad = 0; showReel(+d.k, true); $('#reel').scrollIntoView({ block: 'center' }); };
-acts.reelnext = () => showReel((ui.vq.i + 1) % ui.vq.files.length, true);
-acts.reelprev = () => showReel((ui.vq.i + ui.vq.files.length - 1) % ui.vq.files.length, true);
-document.addEventListener('ended', e => { const V = ui.vq; if (e.target.id !== 'reel' || !V) return; V.bad = 0; if (V.i + 1 < V.files.length) showReel(V.i + 1, true); else $('#reelNow').textContent = 'That was the last one. Tap Play all to start again.'; }, true);
-document.addEventListener('error', e => { const V = ui.vq; if (e.target.id !== 'reel' || !V) return; const name = V.files[V.i].name; V.bad++; if (V.i + 1 < V.files.length) { toast('Skipped ' + name + ': this browser cannot play it'); showReel(V.i + 1, true); } else $('#reelNow').textContent = 'This browser cannot play ' + name; }, true);
-forms.vids = d => { const y = d.ytch.trim(), g = d.insta.trim(); if (y && !ytList(y)) return toast('That is not a YouTube channel link'); if (g && !igName(g)) return toast('That is not an Instagram name'); DB.settings.ytch = y; DB.settings.insta = g; ui.ytAll = null; const kept = save(); keepReel(); if (kept) toast('Saved'); };
-/* draws the page again without losing the chosen reel */
-const keepReel = () => { render(true); if (ui.vq) showReel(ui.vq.i, false); };
-acts.ytall = async () => {
-  const S = DB.settings, Y = ytList(S.ytch); if (!Y || !S.yt) return; ui.ytAll = { err: 'Loading…' }; keepReel();
-  try {
-    const get = async (what, q) => { const r = await fetch('https://www.googleapis.com/youtube/v3/' + what + '?' + new URLSearchParams({ ...q, key: S.yt }), { referrerPolicy: 'no-referrer', credentials: 'omit' }), j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'Request failed'); return j; };
-    let list = Y.list; if (!list) { const j = await get('channels', { part: 'contentDetails', forHandle: '@' + Y.handle }); if (!(j.items || [])[0]) throw new Error('channel not found'); list = j.items[0].contentDetails.relatedPlaylists.uploads; }
-    const items = []; let page = '';
-    do { const j = await get('playlistItems', { part: 'snippet', maxResults: 50, playlistId: list, ...(page ? { pageToken: page } : {}) }); (j.items || []).forEach(i => { const s = i.snippet, t = s.thumbnails || {}; if (Object.keys(t).length) items.push({ id: s.resourceId.videoId, title: s.title, date: String(s.publishedAt || '').slice(0, 10), thumb: (t.medium || t.default).url }); }); page = j.nextPageToken; } while (page && items.length < 500);
-    ui.ytAll = items.length ? { list, items } : { err: 'No videos on this channel yet.' };
-  } catch (e) { ui.ytAll = { err: 'Could not load: ' + e.message }; }
-  if (ui.route === 'myvideos') { const v = $('#reel'), busy = v && !v.paused; if (busy) toast('Your YouTube list is ready. Open this page again to see it.'); else keepReel(); }
-};
-
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go],[data-act]'); if (!t) return;
@@ -1497,13 +1354,10 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const id = e.target.id, f = e.target.files;
-  if ((id === 'reelFiles' || id === 'reelFolder') && f.length) { const l = [...f]; e.target.value = ''; takeReels(l); }
-  if (id === 'reelSort' && ui.vq) { const V = ui.vq, now = V.files[V.i]; V.sort = e.target.value; V.files.sort(SORTS[V.sort][1]); V.i = V.files.indexOf(now); keepReel(); }
   if (id === 'fbFile' && f[0]) { const one = f[0]; e.target.value = ''; await fbFile(one); }
   if (id === 'bulkFile' && f[0]) { const one = f[0]; await bulkFile(one); e.target.value = ''; }
   if (id === 'bulkFull' && ui.bulk) { ui.bulk.full = e.target.checked; render(true); }
   if (id === 'impPhotos' && f.length) { const n = [...f]; e.target.value = ''; await takeFiles(n); render(true); }
-  if (id === 'imgFiles') { ui.imgFiles = [...f].slice(0, 60); $('#imgCount').textContent = ui.imgFiles.length + ' selected'; }
   if (id === 'repSpan') { DB.settings.rep = { ...repSet(), span: +e.target.value }; ui.repEnd = ''; save(); render(true); return; }
   if (id === 'logoIn' && f[0]) { try { const l = await readLogo(f[0]); ui.newLogo = l.src; ui.newColour = l.color; ownSwatch(true); relook(); toast('The app now matches your logo'); } catch (err) { toast('Could not read that picture. Please choose a JPG or PNG.'); } e.target.value = ''; return; }
   if (e.target.name === 'color' && e.target.closest('[data-form=setup]')) { paint(e.target.value); return; }
@@ -1513,10 +1367,9 @@ document.addEventListener('change', async e => {
     for (const file of [...f].slice(0, 6)) { if (o.after.length >= 6) { toast('Up to 6 finished photos per order'); break; } try { const b = await shrink(file, 1000, 0.8), pid = uid(); await pput(pid, b); o.after.push(pid); n++; } catch (err) { toast('Skipped a photo that could not be read'); } }
     e.target.value = ''; if (n) { save(); render(true); toast(n + ' photo' + (n > 1 ? 's' : '') + ' added'); }
   }
-  if (id === 'vidFile' && f[0]) { const v = $('#vid'); if (ui.vidUrl) URL.revokeObjectURL(ui.vidUrl); ui.vidUrl = URL.createObjectURL(f[0]); v.src = ui.vidUrl; v.classList.remove('hide'); $('#vidTools').classList.remove('hide'); v.onloadedmetadata = () => { const d = Math.floor(v.duration * 10) / 10; ['vS', 'vE'].forEach(k => { $('#' + k).max = d; }); $('#vS').value = 0; $('#vE').value = d; $('#vSv').textContent = '0.0'; $('#vEv').textContent = d.toFixed(1); }; }
   if (id === 'impFile' && f[0]) { try { const j = JSON.parse(await f[0].text()); if (!['bakers-app', 'cc-baker'].includes(j.app)) throw new Error('bad'); ui.pendingImport = j; openSheet(`<h2>${j.kind === 'photos' ? 'Restore photos' : 'Restore backup'}</h2><p class="mut">${j.kind === 'photos' ? 'This adds the photos to this phone. Nothing else changes. Restore the data file first.' : 'This replaces everything on this phone.'}${j.enc ? ' Enter the backup password.' : ''}</p><form data-form="restore">${j.enc ? '<label>Password</label><input name="pw" type="password" autocomplete="off">' : ''}<div class="btns"><button class="btn red" type="submit">Restore</button><button class="btn sec" type="button" data-act="close">Cancel</button></div></form>`); } catch (err) { toast('That is not a Bakers App backup'); } e.target.value = ''; }
 });
-/* ---------- reminders, calendar alarms, who-to-message suggestions, flyer ---------- */
+/* ---------- reminders, calendar alarms ---------- */
 const dayDiff = d => Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
 function reminders() {
   const act = DB.orders.filter(o => !['delivered', 'cancelled'].includes(o.status) && o.delivery), by = (a, b) => (a.delivery + a.time).localeCompare(b.delivery + b.time);
@@ -1550,53 +1403,6 @@ function monthlyIcs(day, time) {
     'DESCRIPTION:' + icsEsc('Open Bakers App, tap Save file on the Monthly backup card, then Send to laptop. On the laptop, open the dashboard and add both files.'), 'BEGIN:VALARM', 'TRIGGER:PT0S', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
   return new Blob([L.join('\r\n')], { type: 'text/calendar' });
 }
-const nextOccasion = ds => { const [, m, d] = ds.split('-').map(Number), now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()); let n = new Date(now.getFullYear(), m - 1, d); if (n < t0) n = new Date(now.getFullYear() + 1, m - 1, d); return Math.round((n - t0) / 864e5); };
-function suggestions() {
-  const sent = DB.settings.out || {}, out = [], by = ordersByCust();
-  DB.customers.forEach(c => {
-    const os = (by.get(c.id) || []).filter(o => live(o) && o.delivery); if (!os.length || !c.phone) return;
-    if (os.some(o => !['delivered', 'cancelled'].includes(o.status))) return;
-    if (sent[c.id] && -dayDiff(sent[c.id]) < 14) return;
-    const gap = -dayDiff(os.map(o => o.delivery).sort().pop()), cnt = {}; os.forEach(o => { cnt[o.cake] = (cnt[o.cake] || 0) + 1; });
-    const fav = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0], reasons = []; let score = sum(os, paid) / 500, occ = null, word = '';
-    os.forEach(o => { const mt = /birthday|b'day|bday|anniversary|wedding/i.exec([o.cake, o.details, o.msg, o.notes].join(' ')); if (mt && !occ) { occ = o; word = /anniv/i.test(mt[0]) ? 'anniversary' : /wedding/i.test(mt[0]) ? 'wedding' : 'birthday'; } });
-    if (occ) { const dd = nextOccasion(occ.delivery); if (dd <= 30 && -dayDiff(occ.delivery) > 300) { reasons.push(`${word} cake was on ${fdate(occ.delivery)}, it comes round again in ${dd} day${dd === 1 ? '' : 's'}`); score += 100 - dd; } else occ = null; }
-    if (os.length >= 2 && gap >= 30) { reasons.push(`Repeat customer (${os.length} orders), last order ${gap} days ago`); score += 50 + Math.min(gap, 120) / 4; }
-    else if (os.length === 1 && gap >= 45) { reasons.push(`Ordered once, ${gap} days ago`); score += 25; }
-    if (reasons.length) out.push({ c, fav, os, gap, reasons, score, occ, word });
-  });
-  return out.sort((a, b) => b.score - a.score).slice(0, 10);
-}
-function outreachTile() { const n = suggestions().length; return n ? `<div class="card" data-go="outreach"><div class="row"><div><small>💡 Time to reach out</small><b>${n} customer${n > 1 ? 's' : ''} to message with new cake ideas</b></div><span>›</span></div></div>` : ''; }
-const msgFor = s => `Hi ${s.c.name.split(' ')[0]}, this is ${DB.settings.shop}! ${s.occ ? `Your ${s.word} cake was on ${fdate(s.occ.delivery)} and the date is coming up again.` : `It has been a while since your last ${s.fav}.`} We have some new cake ideas for you. I will send the flyer here. Tell me what you like and I will book your cake 🎂`;
-function pageOutreach() {
-  const F = DB.settings.fly || { head: 'New cake ideas for you 🎂', offer: '', items: [] }, sug = suggestions(), tr = DB.trends.slice().sort((a, b) => b.score - a.score).map(t => t.topic.slice(0, 30));
-  const nm = i => (F.items[i] && F.items[i].n) || (F.items.length ? '' : tr[i] || ''), pr = i => (F.items[i] && F.items[i].p) || '';
-  const html = `<div class="card"><h3>💡 Who to message</h3><p class="note">Picked from your order history: repeat customers who have gone quiet, and birthday or anniversary cakes coming round again. Tap Message to open WhatsApp with the words ready, then attach the flyer.</p>
-    ${sug.map(s => `<div class="refitem"><div><b>${esc(s.c.name)}</b><small>${s.reasons.map(esc).join(' · ')}</small><small>Usually orders ${esc(s.fav)} · ${s.os.length} order${s.os.length > 1 ? 's' : ''}</small></div><div class="btns"><a class="btn sec" data-act="outmsg" data-id="${esc(s.c.id)}" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(waNum(s.c.phone))}?text=${encodeURIComponent(msgFor(s))}">💬 Message</a><button class="btn sec" data-act="outskip" data-id="${esc(s.c.id)}">Not now</button></div></div>`).join('') || '<div class="empty">No one to message right now. Check again after a few more orders.</div>'}</div>
-  <form class="card" data-form="flyer"><h3>🎨 New cake ideas flyer</h3><p class="note">Names are filled from your Trends watchlist. Photos are optional and are only used to draw the flyer on this phone.</p>
-    <label>Headline</label><input name="head" maxlength="50" value="${esc(F.head)}">
-    ${[0, 1, 2, 3].map(i => `<div class="refitem"><b>Cake ${i + 1}</b><div class="grid2"><input name="n${i}" maxlength="30" placeholder="Cake name" aria-label="Cake ${i + 1} name" value="${esc(nm(i))}"><input name="p${i}" maxlength="14" placeholder="₹ price" aria-label="Cake ${i + 1} price" value="${esc(pr(i))}"></div><input type="file" name="fp${i}" accept="image/*" aria-label="Cake ${i + 1} photo"></div>`).join('')}
-    <label>Offer or note (optional)</label><input name="offer" maxlength="70" placeholder="e.g. Book before 31 Dec and get free delivery" value="${esc(F.offer)}">
-    <div class="btns one"><button class="btn" type="submit">Make flyer</button>${ui.flyBlob ? '<button class="btn sec" type="button" data-act="flyshare">Share last flyer</button>' : ''}</div></form>`;
-  return { t: 'Flyer & outreach', back: 'tools', html };
-}
-async function makeFlyer(F, files) {
-  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 1080, 1350);
-  { const t = theme(DB.settings.color); g.addColorStop(0, t[1]); g.addColorStop(1, t[3]); } x.fillStyle = g; x.fillRect(0, 0, 1080, 1350); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-  x.font = 'bold 66px sans-serif'; { const lg = drawLogo(x, 115, 125, 80), cx = lg ? 625 : 540, mw = lg ? 800 : 980; x.fillText(F.head || 'New cake ideas', cx, 100, mw); x.font = '38px sans-serif'; x.fillText(shopName(), cx, 170, mw); }
-  const n = F.items.length, cols = n === 1 ? 1 : 2, rows = Math.ceil(n / cols), gap = 24, tw = (980 - (cols - 1) * gap) / cols, th = (860 - (rows - 1) * gap) / rows;
-  for (let i = 0; i < n; i++) {
-    let px = 50 + (i % cols) * (tw + gap); const py = 240 + Math.floor(i / cols) * (th + gap), ph = th - 120; if (cols === 2 && n % 2 === 1 && i === n - 1) px = 50 + (980 - tw) / 2;
-    x.save(); rr(x, px, py, tw, th, 28); x.clip(); x.fillStyle = '#fff'; x.fillRect(px, py, tw, th);
-    if (files[i] && files[i].size) { const b = await createImageBitmap(files[i]), s = Math.max(tw / b.width, ph / b.height); x.save(); x.beginPath(); x.rect(px, py, tw, ph); x.clip(); x.drawImage(b, px + (tw - b.width * s) / 2, py + (ph - b.height * s) / 2, b.width * s, b.height * s); x.restore(); }
-    else { const t = x.createLinearGradient(px, py, px + tw, py + ph); { const q = theme(DB.settings.color); t.addColorStop(0, mix(q[2], 0.86)); t.addColorStop(1, mix(q[3], 0.76)); } x.fillStyle = t; x.fillRect(px, py, tw, ph); x.font = Math.round(Math.min(tw, ph) * 0.4) + 'px sans-serif'; x.fillText('🎂', px + tw / 2, py + ph / 2); }
-    x.fillStyle = '#2a0f3c'; x.font = 'bold 36px sans-serif'; x.fillText(F.items[i].n, px + tw / 2, py + th - 72, tw - 30); x.fillStyle = theme(DB.settings.color)[2]; x.font = 'bold 32px sans-serif'; x.fillText(F.items[i].p, px + tw / 2, py + th - 28, tw - 30); x.restore();
-  }
-  x.fillStyle = '#fff'; x.font = 'bold 40px sans-serif'; if (F.offer) x.fillText(F.offer, 540, 1180, 980); x.font = '36px sans-serif'; x.fillText(DB.settings.phone ? 'Order on WhatsApp: ' + DB.settings.phone : 'Message us to book', 540, 1250, 980); x.font = '30px sans-serif'; x.fillText('Made fresh to order', 540, 1305, 980);
-  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
-}
-
 /* ---------- customer reviews & feedback (kept on the order) ---------- */
 function stars(n) { return '★'.repeat(n) + '☆'.repeat(5 - n); }
 const reviewed = () => DB.orders.filter(o => o.review);

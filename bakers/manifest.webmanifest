@@ -2,7 +2,7 @@
   "id": "./bakers-app",
   "name": "Bakers App",
   "short_name": "Bakers App",
-  "description": "Orders, payments, invoices, reviews and flyers for home bakers, with your own name, logo and colour. Your data stays on your phone.",
+  "description": "Orders, payments, invoices, reviews and reports for home bakers, with your own name, logo and colour. Your data stays on your phone.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
